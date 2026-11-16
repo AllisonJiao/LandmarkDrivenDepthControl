@@ -5,10 +5,13 @@
 //
 //   node landmark_cli.js --scene in.json --out-dir DIR
 //        [--methods G1,G2,P1,P2,P3] [--radius 4] [--weight W] [--prefix NAME]
+//        [--basis]
 //
 // The input needs V, F, fixed and landmarks [{vertex, factor, anchor}] (a
 // base scene plus resolved handles; an app export works as is), and
 // optionally c and mesh_name. Output: DIR/NAME_<method>.json for each method.
+// With --basis also DIR/NAME_<method>_basis.json: the method's response
+// matrix D (n x k, LandmarkSolver::responseMatrix) for sds/handle_model.py.
 // The exit code is 0 if every method solved, 1 if any failed (its file is
 // still written, with "ok": false), 2 on bad input.
 
@@ -35,6 +38,7 @@ struct Args {
   vector<string> methods{"G1", "G2", "P1", "P2", "P3"};
   double radius = 4;
   double weight = numeric_limits<double>::infinity();  // hard
+  bool basis = false;  // also write each method's response matrix D
 };
 
 vector<string> splitList(const string &s) {
@@ -49,6 +53,10 @@ vector<string> splitList(const string &s) {
 bool parseArgs(int argc, char *argv[], Args &args) {
   for (int i = 1; i < argc; i++) {
     const string key = argv[i];
+    if (key == "--basis") {  // the one flag without a value
+      args.basis = true;
+      continue;
+    }
     if (i + 1 >= argc) {
       cerr << "missing value for " << key << endl;
       return false;
@@ -134,6 +142,42 @@ bool makeLandmarks(const json &lj, const MatrixXd &V, vector<Landmark> &lms) {
   return true;
 }
 
+// D row by row (n lists of k), with the handles it belongs to, in the
+// solver's signs and the scene's units: du = D r, r_k = (f_k^2 - 1) u0(v_k)
+bool writeBasis(const string &path, const string &method, const Args &args,
+                const vector<Landmark> &lms, const MatrixXd &D) {
+  json vertices = json::array(), factors = json::array(), anchors = json::array();
+  for (const Landmark &lm : lms) {
+    vertices.push_back(lm.vertexId);
+    factors.push_back(lm.factor);
+    anchors.push_back(lm.anchor);
+  }
+  json rows = json::array();  // D is column-major: copy each row explicitly
+  for (int i = 0; i < D.rows(); i++) {
+    vector<double> row(D.cols());
+    for (int j = 0; j < D.cols(); j++) row[j] = D(i, j);
+    rows.push_back(row);
+  }
+  const json basis = {{"version", 1},
+                      {"method", method},
+                      {"radius", args.radius},  // mean edge lengths (G2, P2)
+                      {"weight", isinf(args.weight) ? json(nullptr) : json(args.weight)},
+                      {"n", D.rows()},
+                      {"k", D.cols()},
+                      {"vertices", vertices},
+                      {"factors", factors},
+                      {"anchors", anchors},
+                      {"D", rows}};
+  ofstream out(path);
+  if (!out) {
+    cerr << "cannot write " << path << endl;
+    return false;
+  }
+  out << basis.dump();
+  cout << method << ": basis " << D.rows() << " x " << D.cols() << " -> " << path << endl;
+  return out.good();
+}
+
 }  // namespace
 
 int main(int argc, char *argv[]) {
@@ -187,6 +231,18 @@ int main(int argc, char *argv[]) {
     }
     cout << name << ": " << (ok ? "ok" : "FAILED") << " -> " << out << endl;
     allOk &= ok;
+
+    if (args.basis && ok && !lms.empty()) {
+      MatrixXd D;
+      if (!solver.responseMatrix(lms, D)) {
+        cerr << name << ": response matrix failed" << endl;
+        allOk = false;
+        continue;
+      }
+      if (!writeBasis(args.outDir + "/" + args.prefix + "_" + name + "_basis.json",
+                      name, args, lms, D))
+        return 2;
+    }
   }
   return allOk ? 0 : 1;
 }

@@ -301,6 +301,25 @@ bool LandmarkSolver::solveBaseline(const vector<Landmark> &lms,
   return true;
 }
 
+bool LandmarkSolver::responseMatrix(const vector<Landmark> &lms, MatrixXd &D) {
+  // The same per-frame solves as solve(), one unit target at a time. G2, P1
+  // and P2 reuse basisLU (D = basis A^-1); P3 reuses its KKT factorization,
+  // hard or soft, which is linear in r as well.
+  if (!ready || !factored || lms.empty() || lms.size() != numConstraints)
+    return false;
+  const int n = VDefault.rows(), k = lms.size();
+  D.resize(n, k);
+  for (int j = 0; j < k; j++) {
+    const VectorXd r = VectorXd::Unit(k, j);
+    VectorXd col = VectorXd::Zero(n);
+    const bool ok = method == HandleMethod::P3 ? solveP3(r, col)
+                                               : solveBaseline(lms, r, col);
+    if (!ok) return false;
+    D.col(j) = col;
+  }
+  return true;
+}
+
 bool LandmarkSolver::factorBasis() {
   // A(m, k) = basis(v_m, k): how far handle m moves per unit coefficient of
   // handle k. P1's A is -K_II^-1 (restricted) times the handle masses, which

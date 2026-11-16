@@ -58,6 +58,11 @@ class LandmarkSolver {
   // Solves for the current landmark factors and writes the new rest heights
   // into VRestOut (x,y are copied from the default mesh).
   bool solve(const std::vector<Landmark> &lms, Eigen::MatrixXd &VRestOut);
+  // The response of the current constraints to the targets, for sds/: every
+  // method is linear in r, so column k (n x k) is the du of r = e_k, and any
+  // factors give du = D r with r_k = (f_k^2 - 1) u0(v_k). Needs a successful
+  // setConstraints with the same landmarks; anchors keep their columns.
+  bool responseMatrix(const std::vector<Landmark> &lms, Eigen::MatrixXd &D);
 
   // Take effect at the next setConstraints. The falloff radius R of G2 and P2
   // is in mean edge lengths of the rest mesh, so one value gives the same
