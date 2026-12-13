@@ -82,8 +82,7 @@ def main():
         "scene": args.scene, "mesh_name": scene.mesh_name or "-", "n": scene.n,
         "handle_file": args.handles, "depth_unit": hs.depth_unit,
         "R_edges": args.R, "weight": "hard" if args.weight is None else args.weight,
-        # TODO(B5): update when Part A lands interior-row P3 (Delta 1) in C++
-        "p3": "C++ (every row)",
+        "p3": "C++ (interior rows)",
         "c": ops.c, "mean_edge_px": round(float(length_to_px(scene, ops.mean_edge)), 3),
     }
 

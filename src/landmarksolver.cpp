@@ -18,11 +18,22 @@ using namespace std;
 using namespace Eigen;
 
 SparseMatrix<double> buildEnergy(const SparseMatrix<double> &L,
-                                 const SparseMatrix<double> &M,
-                                 const SparseMatrix<double> &Minv) {
+                                 const SparseMatrix<double> &Minv,
+                                 const vector<bool> &isFixed) {
+  // Q = L' S M^-1 S L with S zeroing the outline rows, so du'Q du is the
+  // interior pressure energy dp'M dp (dp = M^-1 L du; pressure exists only on
+  // the interior). The outline rows of L join the front and back sheets
+  // (milestone1_plan.md D1), so keeping them made a front handle move the back
+  // sheet. An all-false isFixed gives the old every-row energy L'M^-1 L.
   // Alternative triharmonic. Smoother but less local
   // return L.transpose() * Minv * (-1) * L * Minv * L.transpose();
-  return L.transpose() * Minv * L;
+  vector<Triplet<double>> diag;
+  for (int i = 0; i < L.rows(); i++)
+    if (!isFixed[i]) diag.emplace_back(i, i, 1.0);
+  SparseMatrix<double> S(L.rows(), L.rows());
+  S.setFromTriplets(diag.begin(), diag.end());
+  const SparseMatrix<double> SL = S * L;  // S M^-1 S = M^-1 S for diagonal M
+  return SparseMatrix<double>(SL.transpose()) * Minv * SL;
 }
 
 const char *handleMethodName(HandleMethod method) {
@@ -53,7 +64,6 @@ void LandmarkSolver::prepare(const MatrixXd &VDefault, const MatrixXi &F,
   igl::cotmatrix(VFlat, F, L);
   igl::massmatrix(VFlat, F, igl::MASSMATRIX_TYPE_VORONOI, M);
   igl::invert_diag(M, Minv);
-  Q = buildEnergy(L, M, Minv);
 
   // mean x,y edge length, the unit of the falloff radius
   MatrixXi E;
@@ -75,6 +85,7 @@ void LandmarkSolver::prepare(const MatrixXd &VDefault, const MatrixXi &F,
   for (int i : fixedSet) fixedIdx(c++) = i;
   isFixed.assign(VDefault.rows(), false);
   for (int i: fixedSet) isFixed[i] = true;
+  Q = buildEnergy(L, Minv, isFixed);  // P3's energy needs the outline set
 
   // interior vertices I and their inverse map (-1 on the fixed vertices)
   interiorIdx.clear();

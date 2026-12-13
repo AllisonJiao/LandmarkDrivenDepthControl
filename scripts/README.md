@@ -44,10 +44,10 @@ python handles.py split --scene mm_sds_scene.json --base data/heart_base.json --
 | `make_grid_scenes.py` | synthetic ellipse bases at several resolutions |
 | `configs/` | handle files used for figures |
 
-**Left to do (`TODO(B5)` in the code):**
-- P3 is the app's current P3 (every row of L in the energy). Update the
-  `p3` header in `plot_handles.py` and `plot_refinement.py` when Part A lands
-  the interior-row version (no Python change is needed for the solve itself).
+P3 minimizes the pressure energy over the interior rows of L only, so a handle
+never moves the other sheet (`other_sheet_du` = 0 for every method).
+
+**Left to do:**
 - A native (non-Node) build of the tool needs `struct Landmark` in an
   SDL-free header (see `src/CMakeLists.txt`); not needed with Node.
 
