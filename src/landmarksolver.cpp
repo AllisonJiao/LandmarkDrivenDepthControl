@@ -409,7 +409,16 @@ bool LandmarkSolver::exportScene(const string &path,
                          {"anchor", lm.anchor},
                          {"baseHeight", lm.baseHeight}});
 
-  const VectorXd u = u0 + du;
+  // With no landmarks the result is the default inflation whether or not
+  // solve() ran since prepare(): the app solves only when landmarks change, so
+  // a freshly inflated sketch would otherwise export "ok": false, and removing
+  // every landmark could leave the last set's fields.
+  const bool none = lms.empty();
+  const VectorXd zero = VectorXd::Zero(VDefault.rows());
+  const VectorXd &duE = none ? zero : du, &dpE = none ? zero : dp,
+                 &duOutE = none ? zero : duOut, &dpOutE = none ? zero : dpOut,
+                 &dhOutE = none ? zero : dhOut;
+  const VectorXd u = u0 + duE;
   const VectorXd h = u.array().sign() * u.array().abs().sqrt();
 
   json scene = {{"version", 2},
@@ -430,13 +439,13 @@ bool LandmarkSolver::exportScene(const string &path,
                 {"radius", radiusEdges},  // in mean edge lengths
                 {"radius_px", falloffRadiusPixels()},
                 {"weight", isinf(weight) ? json(nullptr) : json(weight)},  // null = hard
-                {"ok", solveOk},
+                {"ok", none || solveOk},
                 {"h", list(h)},
-                {"du", list(du)},
-                {"dp", list(dp)},
-                {"du_out", list(duOut)},
-                {"dp_out", list(dpOut)},
-                {"dh_out", list(dhOut)}};
+                {"du", list(duE)},
+                {"dp", list(dpE)},
+                {"du_out", list(duOutE)},
+                {"dp_out", list(dpOutE)},
+                {"dh_out", list(dhOutE)}};
 
   ofstream out(path);
   if (!out) return false;

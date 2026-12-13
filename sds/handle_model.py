@@ -48,6 +48,7 @@ def find_node():
 class Basis:
     method: str
     radius: float  # mean edge lengths (G2, P2)
+    radius_px: float  # the same radius in canvas pixels
     weight: float | None  # None: hard constraints
     D: np.ndarray  # (n, k)
     vertices: np.ndarray  # (k,) handle vertices
@@ -56,17 +57,22 @@ class Basis:
 
 
 def load_basis(path):
+    """basis_<method>.json (final_task_division.md §6), which stores D column
+    by column (k lists of n)."""
     with open(path) as f:
         d = json.load(f)
-    return Basis(method=d["method"], radius=float(d["radius"]), weight=d["weight"],
-                 D=np.asarray(d["D"], dtype=np.float64).reshape(d["n"], d["k"]),
-                 vertices=np.asarray(d["vertices"], dtype=np.int64),
+    D = np.asarray(d["D"], dtype=np.float64).reshape(d["k"], d["n"]).T
+    return Basis(method=d["method"], radius=float(d["radius_edges"]),
+                 radius_px=float(d["radius_px"]), weight=d["weight"], D=D,
+                 vertices=np.asarray(d["handles"], dtype=np.int64),
                  factors=np.asarray(d["factors"], dtype=np.float64),
                  anchors=np.asarray(d["anchors"], dtype=bool))
 
 
-def compute_basis(scene_path, methods=("P2",), radius=4.0, weight=None, out_dir=None):
-    """Runs landmark_cli --basis on a scene with landmarks. Returns
+def compute_basis(scene_path, methods=("P2",), radius=4.0, weight=None, out_dir=None,
+                  radius_px=None):
+    """Runs landmark_cli --basis on a scene with landmarks. The G2/P2 radius is
+    `radius` mean edge lengths, or `radius_px` canvas pixels when given. Returns
     {method: (basis_path, result_path)}; the result is the CLI's own solve for
     the scene's factors (check_basis.py compares the two)."""
     if not CLI.exists():
@@ -74,13 +80,13 @@ def compute_basis(scene_path, methods=("P2",), radius=4.0, weight=None, out_dir=
     out_dir = Path(out_dir or tempfile.mkdtemp(prefix="mm_basis_"))
     out_dir.mkdir(parents=True, exist_ok=True)
     cmd = [find_node(), str(CLI), "--scene", str(scene_path), "--out-dir", str(out_dir),
-           "--prefix", "handles", "--methods", ",".join(methods), "--radius", str(radius),
-           "--basis"]
+           "--prefix", "handles", "--methods", ",".join(methods), "--basis"]
+    cmd += ["--radius-px", str(radius_px)] if radius_px else ["--radius", str(radius)]
     if weight is not None:
         cmd += ["--weight", str(weight)]
     # input="": an empty stdin pipe; Emscripten's NODERAWFS can't stat Windows' NUL
     proc = subprocess.run(cmd, capture_output=True, text=True, input="")
-    paths = {m: (out_dir / f"handles_{m}_basis.json", out_dir / f"handles_{m}.json")
+    paths = {m: (out_dir / f"basis_{m}.json", out_dir / f"handles_{m}.json")
              for m in methods}
     missing = [m for m, (b, _) in paths.items() if not b.exists()]
     if proc.returncode != 0 or missing:

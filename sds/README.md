@@ -27,7 +27,7 @@ Stable Diffusion weights (about 4 GB) download to the Hugging Face cache on the 
 
    **Handles only:** `--param handles --method P2` optimizes only the factors of the scene's
    landmarks, through one of the app's handle methods (G1, G2, P1, P2, P3, with `--radius` and
-   `--weight` as in the app). With `--handles-per-sheet k` it places k handles per sheet itself. This
+   `--weight` as in the app, or `--radius-px` for the G2/P2 radius in canvas pixels). With `--handles-per-sheet k` it places k handles per sheet itself. This
    needs the command-line tool (`./build-web.sh`), and `MM_NODE` if Node can't be found. The
    regularizer is `0.5 mean (log f - log f_start)^2`, and `--reg` defaults to 100. The run also
    writes `factors.json`, the handles with their optimized factors. `check_basis.py --scene <file>`

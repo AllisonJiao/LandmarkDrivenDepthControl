@@ -4,14 +4,18 @@
 // Python plots exactly what the app computes.
 //
 //   node landmark_cli.js --scene in.json --out-dir DIR
-//        [--methods G1,G2,P1,P2,P3] [--radius 4] [--weight W] [--prefix NAME]
-//        [--basis]
+//        [--methods G1,G2,P1,P2,P3] [--radius 4 | --radius-px 27] [--weight W]
+//        [--prefix NAME] [--basis]
 //
 // The input needs V, F, fixed and landmarks [{vertex, factor, anchor}] (a
 // base scene plus resolved handles; an app export works as is), and
 // optionally c and mesh_name. Output: DIR/NAME_<method>.json for each method.
-// With --basis also DIR/NAME_<method>_basis.json: the method's response
-// matrix D (n x k, LandmarkSolver::responseMatrix) for sds/handle_model.py.
+// With --basis also DIR/basis_<method>.json: the method's response matrix D
+// (LandmarkSolver::responseMatrix) in the basis format of
+// final_task_division.md §6, for sds/handle_model.py and
+// scripts/cpp_bridge.py basis(). The falloff radius of G2 and P2 is --radius
+// in mean edge lengths, or --radius-px in canvas pixels (the same falloff on a
+// coarse or a fine mesh).
 // The exit code is 0 if every method solved, 1 if any failed (its file is
 // still written, with "ok": false), 2 on bad input.
 
@@ -36,7 +40,9 @@ namespace {
 struct Args {
   string scene, outDir = ".", prefix = "result";
   vector<string> methods{"G1", "G2", "P1", "P2", "P3"};
-  double radius = 4;
+  double radius = 4;      // mean edge lengths
+  double radiusPx = 0;    // > 0: canvas pixels, replaces radius
+  bool radiusGiven = false;
   double weight = numeric_limits<double>::infinity();  // hard
   bool basis = false;  // also write each method's response matrix D
 };
@@ -66,12 +72,20 @@ bool parseArgs(int argc, char *argv[], Args &args) {
     else if (key == "--out-dir") args.outDir = value;
     else if (key == "--prefix") args.prefix = value;
     else if (key == "--methods") args.methods = splitList(value);
-    else if (key == "--radius") args.radius = stod(value);
+    else if (key == "--radius") {
+      args.radius = stod(value);
+      args.radiusGiven = true;
+    } else if (key == "--radius-px")
+      args.radiusPx = stod(value);
     else if (key == "--weight") args.weight = stod(value);
     else {
       cerr << "unknown option " << key << endl;
       return false;
     }
+  }
+  if (args.radiusGiven && args.radiusPx > 0) {
+    cerr << "give --radius or --radius-px, not both" << endl;
+    return false;
   }
   if (args.scene.empty()) cerr << "--scene is required" << endl;
   return !args.scene.empty();
@@ -142,32 +156,32 @@ bool makeLandmarks(const json &lj, const MatrixXd &V, vector<Landmark> &lms) {
   return true;
 }
 
-// D row by row (n lists of k), with the handles it belongs to, in the
-// solver's signs and the scene's units: du = D r, r_k = (f_k^2 - 1) u0(v_k)
-bool writeBasis(const string &path, const string &method, const Args &args,
-                const vector<Landmark> &lms, const MatrixXd &D) {
-  json vertices = json::array(), factors = json::array(), anchors = json::array();
+// basis_<method>.json (final_task_division.md §6): D column by column, k
+// lists of n values, column j belonging to handles[j] and each column in the
+// scene's vertex order. Solver signs and units: du = D r with
+// r_k = (f_k^2 - 1) u0(v_k), so D is unit-free.
+bool writeBasis(const string &path, const string &method, const LandmarkSolver &solver,
+                double weight, const vector<Landmark> &lms, const MatrixXd &D) {
+  json handles = json::array(), factors = json::array(), anchors = json::array();
   for (const Landmark &lm : lms) {
-    vertices.push_back(lm.vertexId);
+    handles.push_back(lm.vertexId);
     factors.push_back(lm.factor);
     anchors.push_back(lm.anchor);
   }
-  json rows = json::array();  // D is column-major: copy each row explicitly
-  for (int i = 0; i < D.rows(); i++) {
-    vector<double> row(D.cols());
-    for (int j = 0; j < D.cols(); j++) row[j] = D(i, j);
-    rows.push_back(row);
-  }
+  json columns = json::array();
+  for (int j = 0; j < D.cols(); j++)  // column-major: each column is contiguous
+    columns.push_back(vector<double>(D.col(j).data(), D.col(j).data() + D.rows()));
   const json basis = {{"version", 1},
                       {"method", method},
-                      {"radius", args.radius},  // mean edge lengths (G2, P2)
-                      {"weight", isinf(args.weight) ? json(nullptr) : json(args.weight)},
+                      {"radius_edges", solver.getFalloffRadius()},
+                      {"radius_px", solver.falloffRadiusPixels()},
+                      {"weight", isinf(weight) ? json(nullptr) : json(weight)},
                       {"n", D.rows()},
                       {"k", D.cols()},
-                      {"vertices", vertices},
-                      {"factors", factors},
+                      {"handles", handles},
+                      {"factors", factors},  // as exported; D doesn't depend on them
                       {"anchors", anchors},
-                      {"D", rows}};
+                      {"D", columns}};
   ofstream out(path);
   if (!out) {
     cerr << "cannot write " << path << endl;
@@ -206,6 +220,13 @@ int main(int argc, char *argv[]) {
     cerr << "solver setup failed (factorization of -L_II)" << endl;
     return 2;
   }
+  if (args.radiusPx > 0) {  // the solver takes R in mean edge lengths
+    if (solver.meanEdgeLength() <= 0) {
+      cerr << "mean edge length is 0: cannot convert --radius-px" << endl;
+      return 2;
+    }
+    args.radius = args.radiusPx / solver.meanEdgeLength();
+  }
 
   bool allOk = true;
   for (const string &name : args.methods) {
@@ -239,8 +260,8 @@ int main(int argc, char *argv[]) {
         allOk = false;
         continue;
       }
-      if (!writeBasis(args.outDir + "/" + args.prefix + "_" + name + "_basis.json",
-                      name, args, lms, D))
+      if (!writeBasis(args.outDir + "/basis_" + name + ".json", name, solver, args.weight,
+                      lms, D))
         return 2;
     }
   }

@@ -102,7 +102,8 @@ def build_handle_model(args, scene, device):
     elif not scene.landmarks:
         raise SystemExit("--param handles: the scene has no landmarks; place handles in "
                          "the app before exporting, or pass --handles-per-sheet k")
-    paths = compute_basis(scene_path, (args.method,), args.radius, args.weight, basis_dir)
+    paths = compute_basis(scene_path, (args.method,), args.radius, args.weight, basis_dir,
+                          radius_px=args.radius_px)
     basis = load_basis(paths[args.method][0])
     return HandleModel(scene, basis, device=device)
 
@@ -119,6 +120,8 @@ def main():
     ap.add_argument("--method", choices=METHODS, default="P2", help="handles: the method")
     ap.add_argument("--radius", type=float, default=4.0,
                     help="handles: G2/P2 falloff radius in mean edge lengths")
+    ap.add_argument("--radius-px", type=float, default=None,
+                    help="handles: G2/P2 falloff radius in canvas pixels (replaces --radius)")
     ap.add_argument("--weight", type=float, default=None,
                     help="handles: soft P3 weight (default: hard constraints)")
     ap.add_argument("--handles-per-sheet", type=int, default=0,
@@ -218,7 +221,8 @@ def main():
         # the handles with their optimized factors: the same edit in the app
         # is these landmarks under the same method, radius and weight
         with open(os.path.join(args.out, "factors.json"), "w") as fh:
-            json.dump({"method": args.method, "radius": args.radius, "weight": args.weight,
+            json.dump({"method": args.method, "radius": model.basis.radius,
+                       "radius_px": model.basis.radius_px, "weight": args.weight,
                        "landmarks": model.factor_table()}, fh, indent=1)
     print(f"wrote {args.out}/result.json")
 

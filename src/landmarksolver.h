@@ -74,6 +74,8 @@ class LandmarkSolver {
   double getFalloffRadius() const { return radiusEdges; }
   // R in canvas pixels on the current mesh
   double falloffRadiusPixels() const { return radiusEdges * meanEdge; }
+  // mean x,y edge length of the rest mesh (prepare), the unit of R
+  double meanEdgeLength() const { return meanEdge; }
 
   // Writes the default mesh, the flat operators L and M, the outline
   // indices, the landmarks and the fields of the last solve as JSON for the
