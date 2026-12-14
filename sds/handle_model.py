@@ -118,12 +118,16 @@ def place_handles(scene, k_per_sheet, seed=0):
     return np.asarray(chosen, dtype=np.int64)
 
 
-def scene_with_handles(scene_path, vertices, out_path):
-    """Copy of an exported scene whose landmarks are the given vertices at
-    factor 1 (the input landmark_cli needs)."""
+def scene_with_handles(scene_path, vertices, out_path, factors=None, anchors=None):
+    """Copy of an exported scene whose landmarks are the given vertices (the
+    input landmark_cli needs), at factor 1 and free unless given."""
     with open(scene_path) as f:
         d = json.load(f)
-    d["landmarks"] = [{"vertex": int(v), "factor": 1.0, "anchor": False} for v in vertices]
+    k = len(vertices)
+    factors = np.ones(k) if factors is None else factors
+    anchors = np.zeros(k, dtype=bool) if anchors is None else anchors
+    d["landmarks"] = [{"vertex": int(v), "factor": float(f), "anchor": bool(a)}
+                      for v, f, a in zip(vertices, factors, anchors)]
     with open(out_path, "w") as f:
         json.dump(d, f)
     return out_path
