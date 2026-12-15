@@ -51,6 +51,19 @@ python handles.py split --scene mm_sds_scene.json --base data/heart_base.json --
 - A native (non-Node) build of the tool needs `struct Landmark` in an
   SDL-free header (see `src/CMakeLists.txt`); not needed with Node.
 
+**Reading the figures.** `NAME_grid.png`: top row dh_out / max|h0| (red =
+thicker), bottom row dp_out / c (red = more inflation), one column per method,
+star = handle, square = anchor; each panel is labelled with the area-weighted
+mean and standard deviation of its field over the plotted sheet. Use
+`--symlog` (log colours for the dp row), otherwise G1's spike makes the others
+look blank. `--vmax-dh` / `--vmax-dp` fix the colour ranges.
+
+**Depth sweeps:** add `"sweep": {"handle": 0, "depths": [...]}` to a handle
+file (example: `configs/ellipse_center_sweep.json`). `plot_handles.py` then
+writes one grid/profile/table per depth, all on one shared colour range
+(`--per-run-range` to scale each on its own), plus `NAME_sweep.png` and
+`NAME_sweep.csv` with the metrics against the depth.
+
 Depth units in handle files: `factor` (target |h| = f |h0|), `dh_px` (change
 of |h| in canvas pixels), `dh_rel` (change of |h| as a fraction of max|h0|);
 positive thickens on either sheet.

@@ -18,25 +18,12 @@ import csv
 import glob
 from pathlib import Path
 
-import matplotlib
-
-matplotlib.use("Agg")
-import matplotlib.pyplot as plt  # noqa: E402
-import numpy as np  # noqa: E402
-from matplotlib.ticker import NullFormatter  # noqa: E402
-
-from common import length_to_px, load_base  # noqa: E402
-from handles import load_handles  # noqa: E402
-from metrics import all_metrics  # noqa: E402
-from plot_handles import run_methods  # noqa: E402
-from results import mean_edge_length  # noqa: E402
-
-# (metric, axis label, how to reduce it)
-PANELS = (
-    ("peak_dp", r"peak $|dp_{out}|/c$"),
-    ("dp_energy", r"$dp^\top M\,dp$"),
-    ("area_moved", "area moved (fraction)"),
-)
+from common import length_to_px, load_base
+from handles import load_handles
+from metrics import all_metrics
+from plot_handles import run_methods
+from plotting import plot_metric_lines, with_peak_dp
+from results import mean_edge_length
 
 
 def main():
@@ -73,9 +60,7 @@ def main():
         scene, ops, runs = run_methods(path, hs, methods, R_edges, None)
         h_px = float(length_to_px(scene, ops.mean_edge))
         for method, res, f, err in runs:
-            m = all_metrics(scene, ops, res, f) if f is not None else {}
-            if m:
-                m["peak_dp"] = max(abs(m.get("dp_max", np.nan)), abs(m.get("dp_min", np.nan)))
+            m = with_peak_dp(all_metrics(scene, ops, res, f)) if f is not None else {}
             table.append((path, scene.n, h_px, method, m))
         print(f"{path}: n = {scene.n}, mean edge {h_px:.2f} px, R = {R_edges:.2f} edges")
 
@@ -91,28 +76,10 @@ def main():
         for path, n, h_px, method, m in table:
             w.writerow([path, n, h_px, method, *(m.get(k, float("nan")) for k in keys)])
 
-    fig, axes = plt.subplots(1, len(PANELS), figsize=(4.2 * len(PANELS), 3.4),
-                             constrained_layout=True)
-    for ax, (key, label) in zip(axes, PANELS):
-        for method in methods:
-            pts = [(h_px, m.get(key, np.nan)) for _, _, h_px, mm, m in table if mm == method]
-            pts = [(x, y) for x, y in pts if np.isfinite(y) and y > 0]
-            if not pts:
-                continue
-            x, y = np.array(sorted(pts)).T
-            ax.loglog(x, y, "--o" if method in dashed and method not in solid else "-o",
-                      ms=4, label=method)
-        ax.xaxis.set_minor_formatter(NullFormatter())  # minor labels overlap
-        ax.set_xlabel("mean edge length (px)")
-        ax.set_title(label, fontsize=10)
-        ax.invert_xaxis()  # finer meshes to the right
-        if ax.lines:
-            ax.legend(fontsize=8)
-        else:
-            ax.text(0.5, 0.5, "no data yet", ha="center", va="center",
-                    transform=ax.transAxes, color="0.4")
-    fig.savefig(out / "refinement.png", dpi=200)
-    plt.close(fig)
+    points = [(h_px, method, m) for _, _, h_px, method, m in table]
+    # finer meshes to the right
+    plot_metric_lines(points, "mean edge length (px)", out / "refinement.png",
+                      dashed=[m for m in dashed if m not in solid], invert_x=True)
     print(f"wrote {out / 'refinement.csv'} and {out / 'refinement.png'}")
 
 
