@@ -1,0 +1,31 @@
+{
+ "source": "targets/_raw/food_lime_01/food_lime_01_1k.gltf",
+ "watertight": true,
+ "parts_before_cleaning": 1,
+ "faces": 8100,
+ "extents": [
+  0.0600700993090868,
+  0.0754411633242853,
+  0.06133793853223324
+ ],
+ "axes": {
+  "x": {
+   "two_hit": 0.985,
+   "gt2_hit": 0.015,
+   "midplane_std": 0.024,
+   "asym": 0.04
+  },
+  "y": {
+   "two_hit": 0.996,
+   "gt2_hit": 0.004,
+   "midplane_std": 0.015,
+   "asym": 0.025
+  },
+  "z": {
+   "two_hit": 0.982,
+   "gt2_hit": 0.018,
+   "midplane_std": 0.02,
+   "asym": 0.034
+  }
+ }
+}

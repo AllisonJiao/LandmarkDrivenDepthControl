@@ -1,0 +1,2 @@
+# Evaluation-side Python deps (B tasks), on top of numpy/scipy/matplotlib
+trimesh>=4.0

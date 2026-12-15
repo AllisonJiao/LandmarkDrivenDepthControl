@@ -1,0 +1,157 @@
+{
+ "avocado": {
+  "source": "D:/UBC/Grad/SECOND YEAR/CPSC 533A/Project/models/avocado.glb",
+  "watertight": true,
+  "parts_before_cleaning": 1,
+  "faces": 4100,
+  "extents": [
+   15.414546966552734,
+   10.073870159685612,
+   9.965042114257812
+  ],
+  "axes": {
+   "x": {
+    "two_hit": 1.0,
+    "gt2_hit": 0.0,
+    "midplane_std": 0.035,
+    "asym": 0.061
+   },
+   "y": {
+    "two_hit": 0.999,
+    "gt2_hit": 0.001,
+    "midplane_std": 0.015,
+    "asym": 0.024
+   },
+   "z": {
+    "two_hit": 0.999,
+    "gt2_hit": 0.001,
+    "midplane_std": 0.019,
+    "asym": 0.03
+   }
+  }
+ },
+ "dolphin": {
+  "source": "D:/UBC/Grad/SECOND YEAR/CPSC 533A/Project/models/dolphin.glb#1",
+  "watertight": false,
+  "parts_before_cleaning": 1,
+  "faces": 402,
+  "extents": [
+   2.625853528768193,
+   7.46163540149749,
+   3.7161269187927246
+  ],
+  "axes": {
+   "x": {
+    "two_hit": 0.482,
+    "gt2_hit": 0.008,
+    "midplane_std": 0.792,
+    "asym": 1.415
+   },
+   "y": {
+    "two_hit": 0.857,
+    "gt2_hit": 0.059,
+    "midplane_std": 0.245,
+    "asym": 0.317
+   },
+   "z": {
+    "two_hit": 0.923,
+    "gt2_hit": 0.07,
+    "midplane_std": 0.008,
+    "asym": 0.002
+   }
+  }
+ },
+ "killer_whale": {
+  "source": "D:/UBC/Grad/SECOND YEAR/CPSC 533A/Project/models/killer_whale.glb",
+  "watertight": true,
+  "parts_before_cleaning": 1,
+  "faces": 3072,
+  "extents": [
+   482.9786071777344,
+   366.54673767089844,
+   919.8549499511719
+  ],
+  "axes": {
+   "x": {
+    "two_hit": 0.986,
+    "gt2_hit": 0.014,
+    "midplane_std": 0.001,
+    "asym": 0.0
+   },
+   "y": {
+    "two_hit": 0.999,
+    "gt2_hit": 0.001,
+    "midplane_std": 0.071,
+    "asym": 0.092
+   },
+   "z": {
+    "two_hit": 0.978,
+    "gt2_hit": 0.022,
+    "midplane_std": 0.088,
+    "asym": 0.119
+   }
+  }
+ },
+ "kiwi_game_ready__2k_pbr": {
+  "source": "D:/UBC/Grad/SECOND YEAR/CPSC 533A/Project/models/kiwi_game_ready__2k_pbr.glb",
+  "watertight": true,
+  "parts_before_cleaning": 1,
+  "faces": 768,
+  "extents": [
+   0.04507094994187355,
+   0.048635991290210956,
+   0.06306816453203987
+  ],
+  "axes": {
+   "x": {
+    "two_hit": 1.0,
+    "gt2_hit": 0.0,
+    "midplane_std": 0.012,
+    "asym": 0.017
+   },
+   "y": {
+    "two_hit": 0.999,
+    "gt2_hit": 0.001,
+    "midplane_std": 0.006,
+    "asym": 0.007
+   },
+   "z": {
+    "two_hit": 1.0,
+    "gt2_hit": 0.0,
+    "midplane_std": 0.013,
+    "asym": 0.02
+   }
+  }
+ },
+ "lime_from_poly_by_google": {
+  "source": "D:/UBC/Grad/SECOND YEAR/CPSC 533A/Project/models/lime_from_poly_by_google.glb#2",
+  "watertight": true,
+  "parts_before_cleaning": 2,
+  "faces": 384,
+  "extents": [
+   2.0,
+   2.369601011276245,
+   2.0
+  ],
+  "axes": {
+   "x": {
+    "two_hit": 1.0,
+    "gt2_hit": 0.0,
+    "midplane_std": 0.0,
+    "asym": 0.0
+   },
+   "y": {
+    "two_hit": 1.0,
+    "gt2_hit": 0.0,
+    "midplane_std": 0.004,
+    "asym": 0.006
+   },
+   "z": {
+    "two_hit": 1.0,
+    "gt2_hit": 0.0,
+    "midplane_std": 0.0,
+    "asym": 0.0
+   }
+  }
+ }
+}

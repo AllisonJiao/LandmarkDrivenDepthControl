@@ -1,0 +1,8 @@
+name:     food_lime_01
+url:      https://polyhaven.com/a/food_lime_01
+author:   Oliver Harries (Poly Haven)
+licence:  CC0 1.0 (public domain), https://polyhaven.com/license
+download: https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/food_lime_01/food_lime_01_1k.gltf (+ food_lime_01.bin), 2026-12-15
+processing: scripts/screen_shapes.py (geometry only, vertices merged across UV seams,
+          largest connected part kept; units: metres, glTF axes, y up)
+view axis (suggested): z (two-hit 0.982, asym 0.034)

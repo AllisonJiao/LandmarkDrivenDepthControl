@@ -1,0 +1,8 @@
+name:     Blub
+url:      https://www.cs.cmu.edu/~kmcrane/Projects/ModelRepository/
+author:   Keenan Crane
+licence:  public domain ("As the sole author of this data, I hereby release it into the public domain.", README.txt)
+download: https://www.cs.cmu.edu/~kmcrane/Projects/ModelRepository/blub.zip -> blub/blub_triangulated.obj, 2026-12-15
+processing: scripts/screen_shapes.py (vertices merged across UV seams; already one part)
+view axis (suggested): x (side view; exact mirror plane, but the pectoral fin overlaps
+          the body on ~12% of the silhouette -> >2 ray hits there). Use as a HARD case only.
