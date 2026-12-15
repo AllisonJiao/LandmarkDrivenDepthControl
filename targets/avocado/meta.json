@@ -1,0 +1,55 @@
+{
+ "version": 1,
+ "shape": "avocado",
+ "mesh": "mesh.obj",
+ "image_size": [
+  1000,
+  800
+ ],
+ "right": "+x",
+ "up": "+y",
+ "R": [
+  [
+   1.0,
+   0.0,
+   0.0
+  ],
+  [
+   0.0,
+   1.0,
+   0.0
+  ],
+  [
+   0.0,
+   0.0,
+   1.0
+  ]
+ ],
+ "center": [
+  -0.0016216849999999977,
+  0.07188887999999999,
+  -0.0019145899999999973
+ ],
+ "scale_px_per_unit": 3490.779594410508,
+ "canvas_center": [
+  500.0,
+  400.0
+ ],
+ "mapping": "p_cam = R @ (p - center); x = W/2 + s*p_cam[0]; y = H/2 - s*p_cam[1]; z_px = s*p_cam[2]",
+ "pixel_sampling": "pixel (row i, col j) sampled at canvas (j + 0.5, i + 0.5)",
+ "depth_front": "max z_px over hits (nearest the viewer); NaN outside the silhouette",
+ "depth_back": "min z_px over hits; NaN outside the silhouette",
+ "stats": {
+  "silhouette_px": 124170,
+  "two_hit": 0.9880244825642265,
+  "more_than_two": 0.011975517435773537,
+  "odd": 0.0,
+  "max_thickness_px": 329.2542419433594,
+  "bbox_px": [
+   333.86348384830245,
+   150.0,
+   666.1365161516976,
+   650.0
+  ]
+ }
+}

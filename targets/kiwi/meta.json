@@ -1,0 +1,55 @@
+{
+ "version": 1,
+ "shape": "kiwi",
+ "mesh": "mesh.obj",
+ "image_size": [
+  1000,
+  800
+ ],
+ "right": "+x",
+ "up": "+y",
+ "R": [
+  [
+   1.0,
+   0.0,
+   0.0
+  ],
+  [
+   0.0,
+   1.0,
+   0.0
+  ],
+  [
+   0.0,
+   0.0,
+   1.0
+  ]
+ ],
+ "center": [
+  -0.00026663000000000034,
+  0.04504782,
+  -0.0009885699999999976
+ ],
+ "scale_px_per_unit": 5551.663222784914,
+ "canvas_center": [
+  500.0,
+  400.0
+ ],
+ "mapping": "p_cam = R @ (p - center); x = W/2 + s*p_cam[0]; y = H/2 - s*p_cam[1]; z_px = s*p_cam[2]",
+ "pixel_sampling": "pixel (row i, col j) sampled at canvas (j + 0.5, i + 0.5)",
+ "depth_front": "max z_px over hits (nearest the viewer); NaN outside the silhouette",
+ "depth_back": "min z_px over hits; NaN outside the silhouette",
+ "stats": {
+  "silhouette_px": 155394,
+  "two_hit": 0.9834227833764495,
+  "more_than_two": 0.01657721662355046,
+  "odd": 0.0,
+  "max_thickness_px": 378.0517578125,
+  "bbox_px": [
+   307.025296708641,
+   149.99999999999997,
+   692.974703291359,
+   650.0
+  ]
+ }
+}

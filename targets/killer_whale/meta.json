@@ -1,0 +1,56 @@
+{
+ "version": 1,
+ "shape": "killer_whale",
+ "span_px": 800.0,
+ "mesh": "mesh.obj",
+ "image_size": [
+  1000,
+  800
+ ],
+ "right": "+z",
+ "up": "+y",
+ "R": [
+  [
+   0.0,
+   0.0,
+   1.0
+  ],
+  [
+   0.0,
+   1.0,
+   0.0
+  ],
+  [
+   -1.0,
+   0.0,
+   0.0
+  ]
+ ],
+ "center": [
+  1.5259999997851992e-05,
+  101.36823272500001,
+  -455.741775515
+ ],
+ "scale_px_per_unit": 0.8697023373559984,
+ "canvas_center": [
+  500.0,
+  400.0
+ ],
+ "mapping": "p_cam = R @ (p - center); x = W/2 + s*p_cam[0]; y = H/2 - s*p_cam[1]; z_px = s*p_cam[2]",
+ "pixel_sampling": "pixel (row i, col j) sampled at canvas (j + 0.5, i + 0.5)",
+ "depth_front": "max z_px over hits (nearest the viewer); NaN outside the silhouette",
+ "depth_back": "min z_px over hits; NaN outside the silhouette",
+ "stats": {
+  "silhouette_px": 97574,
+  "two_hit": 0.9861540984278598,
+  "more_than_two": 0.013845901572140119,
+  "odd": 0.0,
+  "max_thickness_px": 419.5619812011719,
+  "bbox_px": [
+   100.0,
+   240.60672274909248,
+   900.0,
+   559.3932772509075
+  ]
+ }
+}

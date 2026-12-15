@@ -1,0 +1,55 @@
+{
+ "version": 1,
+ "shape": "lime",
+ "mesh": "mesh.obj",
+ "image_size": [
+  1000,
+  800
+ ],
+ "right": "+x",
+ "up": "+y",
+ "R": [
+  [
+   1.0,
+   0.0,
+   0.0
+  ],
+  [
+   0.0,
+   1.0,
+   0.0
+  ],
+  [
+   0.0,
+   0.0,
+   1.0
+  ]
+ ],
+ "center": [
+  -0.0008975800000000003,
+  0.03785389,
+  -0.0023729000000000007
+ ],
+ "scale_px_per_unit": 6627.681758870091,
+ "canvas_center": [
+  500.0,
+  400.0
+ ],
+ "mapping": "p_cam = R @ (p - center); x = W/2 + s*p_cam[0]; y = H/2 - s*p_cam[1]; z_px = s*p_cam[2]",
+ "pixel_sampling": "pixel (row i, col j) sampled at canvas (j + 0.5, i + 0.5)",
+ "depth_front": "max z_px over hits (nearest the viewer); NaN outside the silhouette",
+ "depth_back": "min z_px over hits; NaN outside the silhouette",
+ "stats": {
+  "silhouette_px": 151250,
+  "two_hit": 0.982201652892562,
+  "more_than_two": 0.017798347107438016,
+  "odd": 0.0,
+  "max_thickness_px": 402.9533386230469,
+  "bbox_px": [
+   300.9372469882489,
+   150.00000000000003,
+   699.062753011751,
+   650.0
+  ]
+ }
+}

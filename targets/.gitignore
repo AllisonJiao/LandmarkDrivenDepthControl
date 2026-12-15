@@ -2,3 +2,7 @@
 _raw/
 # screening panels (regenerate with scripts/screen_shapes.py)
 _screen/
+# depth maps (~3 MB each; regenerate with: python sds/targets.py all)
+*/depth_front.npy
+*/depth_back.npy
+*/hits.npy

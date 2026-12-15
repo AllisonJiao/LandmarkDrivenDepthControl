@@ -1,0 +1,55 @@
+{
+ "version": 1,
+ "shape": "blub",
+ "mesh": "mesh.obj",
+ "image_size": [
+  1000,
+  800
+ ],
+ "right": "+z",
+ "up": "+y",
+ "R": [
+  [
+   0.0,
+   0.0,
+   1.0
+  ],
+  [
+   0.0,
+   1.0,
+   0.0
+  ],
+  [
+   -1.0,
+   0.0,
+   0.0
+  ]
+ ],
+ "center": [
+  0.0,
+  0.204129,
+  -0.456821
+ ],
+ "scale_px_per_unit": 171.9230417449776,
+ "canvas_center": [
+  500.0,
+  400.0
+ ],
+ "mapping": "p_cam = R @ (p - center); x = W/2 + s*p_cam[0]; y = H/2 - s*p_cam[1]; z_px = s*p_cam[2]",
+ "pixel_sampling": "pixel (row i, col j) sampled at canvas (j + 0.5, i + 0.5)",
+ "depth_front": "max z_px over hits (nearest the viewer); NaN outside the silhouette",
+ "depth_back": "min z_px over hits; NaN outside the silhouette",
+ "stats": {
+  "silhouette_px": 70107,
+  "two_hit": 0.8757898640649293,
+  "more_than_two": 0.12421013593507067,
+  "odd": 0.0,
+  "max_thickness_px": 244.57662963867188,
+  "bbox_px": [
+   250.0,
+   249.8147357302156,
+   750.0,
+   550.1852642697844
+  ]
+ }
+}
