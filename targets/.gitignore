@@ -6,3 +6,5 @@ _screen/
 */depth_front.npy
 */depth_back.npy
 */hits.npy
+# probed response matrices (~4 MB per method set; regenerate with scripts/probe_basis.py)
+*/basis/
