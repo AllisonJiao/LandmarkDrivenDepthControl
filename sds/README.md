@@ -50,10 +50,39 @@ Stable Diffusion weights (about 4 GB) download to the Hugging Face cache on the 
    run. The run also writes `factors.json` (the handles
    with their final factors), `theta_history.npy` and `render_{front,side,top}.png`.
    `check_basis.py --scene <file>` checks the method matrices against the app's solver.
+   `--config configs/default_handles.json` takes every setting from the experiments' settings
+   file (options on the command line still win); `run.json` then records its hash.
 3. In the app: **Import SDS result…** with `runs/cloud/result.json`, then keep editing with landmarks.
 
 Without the app, `make_test_scene.py` writes a synthetic inflated ellipse in the same format, and
 `check.py --scene <file>` verifies the forward model, the silhouette and the renderer's gradients.
+
+## Experiments
+
+`run_experiments.py` runs the matrix of `final_task_division.md` §9 from
+`configs/experiments.json`: every shape (`targets/<shape>/scene.json`, with its prompt in the
+file's `prompts`) × handle set (`targets/<shape>/handles_<set>.json`) × method × seed, each run
+with the settings of `configs/default_handles.json` (A5 freezes them there).
+```bash
+../../tools/sdsenv/Scripts/python run_experiments.py --dry-run      # list every run and its status
+../../tools/sdsenv/Scripts/python run_experiments.py                # run what isn't done
+../../tools/sdsenv/Scripts/python run_experiments.py --shapes fish --sets manual --methods P2 --seeds 0
+```
+- Each shape and handle set gets the bases of all methods from one `landmark_cli --basis` call,
+  cached in `runs/<shape>/basis/<set>/` until the scene, the handles, the radius or the CLI
+  build change.
+- A run is `runs/<shape>/<method>_<set>_seed<s>/`. It is **done** once its `run.json`
+  exists, **stale** if that run used another basis or other settings (skipped unless
+  `--rerun-stale`, which keeps the old record as `run.stale.json`), **blocked** if an input is
+  missing. Seed 0 of everything runs first.
+- A failed run keeps its log (`run_sds.log` in its folder), is added to `runs/failures.jsonl`
+  and is tried again on the next call, like an interrupted one (no `run.json` yet).
+- `--set iters=20` overrides a setting (those runs count as stale against the file's settings,
+  so give them their own `--runs-dir`). A handle set can also be `{"per_sheet": k}` in the
+  experiment file: k handles per sheet placed by farthest-point sampling, for testing before
+  B4's handle files exist.
+- About 100 s per run (400 steps, 3 views): the 160 runs of §9 take ~4.5 h. Keep the PC from
+  sleeping; a sleeping PC pauses the run, which then continues.
 
 ## Files
 
@@ -66,3 +95,6 @@ Without the app, `make_test_scene.py` writes a synthetic inflated ellipse in the
 | `raster.py` | pure-PyTorch rasterizer with differentiable shading |
 | `sds.py` | Stable Diffusion score distillation loss |
 | `run_sds.py` | optimization loop, cameras, logging |
+| `run_experiments.py` | the experiment matrix: bases once per shape and handle set, skips finished runs |
+| `config.py` | settings files (`--config`) and their hashes |
+| `configs/` | `default_handles.json` (settings of every run), `experiments.json` (the matrix) |

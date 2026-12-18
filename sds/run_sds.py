@@ -30,6 +30,10 @@ result.obj, render_{front,side,top}.png, progress images, log.csv, theta.npy;
 handle runs also factors.json, theta_history.npy and basis/. run.json
 (final_task_division.md section 6) is written last, so it marks a finished run.
 --render-only writes only the renders of the starting shape.
+
+--config configs/default_handles.json sets the defaults of any options from a
+settings file (the configuration every experiment uses; run_experiments.py
+passes it); options on the command line still win.
 """
 
 import argparse
@@ -49,6 +53,7 @@ import torch
 import torch.nn.functional as F
 from PIL import Image
 
+from config import file_hash, load_config, settings_hash
 from handle_model import (METHODS, ROOT, HandleModel, compute_basis, load_basis,
                           place_handles, scene_with_handles)
 from pressure import PressureModel
@@ -222,6 +227,9 @@ def build_handle_model(args, scene, device):
 
 def parse_args():
     ap = argparse.ArgumentParser()
+    ap.add_argument("--config", default=None,
+                    help="settings file (configs/default_handles.json): option defaults; "
+                         "options on the command line override it")
     ap.add_argument("--scene", required=True)
     ap.add_argument("--shape", default=None,
                     help="name in run.json (default: the scene's folder for "
@@ -275,6 +283,17 @@ def parse_args():
     ap.add_argument("--out", default="runs/latest")
     ap.add_argument("--render-only", action="store_true",
                     help="only render the starting shape (no diffusion model)")
+    pre = argparse.ArgumentParser(add_help=False)
+    pre.add_argument("--config")
+    settings = {}
+    config_path = pre.parse_known_args()[0].config
+    if config_path:
+        settings = load_config(config_path)
+        allowed = {a.dest for a in ap._actions} - {"help", "config", "scene", "out"}
+        unknown = sorted(set(settings) - allowed)
+        if unknown:
+            raise SystemExit(f"{config_path}: not run_sds.py options here: {unknown}")
+        ap.set_defaults(**settings)
     args = ap.parse_args()
 
     handles = args.param == "handles"
@@ -303,6 +322,11 @@ def parse_args():
                                 else "{prompt}, {view} view")
     if args.shape is None:
         args.shape = shape_name(args.scene)
+    # the settings file's options as this run used them: an option overridden
+    # on the command line changes the hash, so run_experiments.py sees the run
+    # as made with other settings
+    args.config_sha256 = (settings_hash({k: getattr(args, k) for k in settings})
+                          if config_path else None)
     return args
 
 
@@ -444,6 +468,8 @@ def main():
         "prompt_template": args.prompt_template, "prompts": prompts, "reg": args.reg,
         "lr_decay": args.lr_decay,
         "light_jitter": args.light_jitter, "basis_file": args.basis,
+        "basis_sha256": file_hash(args.basis) if args.basis else None,
+        "config": args.config, "config_sha256": args.config_sha256,
         "radius_edges": basis and basis.radius, "radius_px": basis and basis.radius_px,
         "weight": basis and basis.weight,
         "handles": basis and basis.vertices.tolist(),

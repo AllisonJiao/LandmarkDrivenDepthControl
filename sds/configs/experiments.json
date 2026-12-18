@@ -1,0 +1,16 @@
+{
+ "_about": "The experiment matrix of final_task_division.md section 9, read by run_experiments.py. With shapes empty, every sds/targets/<shape>/scene.json is a shape; each needs a prompt below. Handle sets are file names in the shape's folder (B4).",
+ "run_config": "sds/configs/default_handles.json",
+ "runs_dir": "sds/runs",
+ "targets_dir": "sds/targets",
+ "methods": ["G1", "G2", "P1", "P2", "P3"],
+ "handle_sets": {
+  "manual": "handles_manual.json",
+  "k4": "handles_k4.json",
+  "k8": "handles_k8.json",
+  "k16": "handles_k16.json"
+ },
+ "seeds": [0, 1],
+ "prompts": {},
+ "shapes": []
+}
