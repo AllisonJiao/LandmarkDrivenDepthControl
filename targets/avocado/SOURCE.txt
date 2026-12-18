@@ -1,0 +1,8 @@
+name:     food_avocado_01
+url:      https://polyhaven.com/a/food_avocado_01
+author:   Oliver Harries (Poly Haven)
+licence:  CC0 1.0 (public domain), https://polyhaven.com/license
+download: https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/food_avocado_01/food_avocado_01_1k.gltf (+ food_avocado_01.bin), 2026-12-15
+processing: scripts/screen_shapes.py (geometry only, vertices merged across UV seams,
+          largest connected part kept; units: metres, glTF axes, y up)
+view axis (suggested): z (long axis y lies in the image; two-hit 0.987, asym 0.016)

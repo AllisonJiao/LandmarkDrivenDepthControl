@@ -1,0 +1,31 @@
+{
+ "source": "D:/UBC/Grad/SECOND YEAR/CPSC 533A/Project/models/killer_whale.glb",
+ "watertight": true,
+ "parts_before_cleaning": 1,
+ "faces": 3072,
+ "extents": [
+  482.9786071777344,
+  366.54673767089844,
+  919.8549499511719
+ ],
+ "axes": {
+  "x": {
+   "two_hit": 0.986,
+   "gt2_hit": 0.014,
+   "midplane_std": 0.001,
+   "asym": 0.0
+  },
+  "y": {
+   "two_hit": 0.999,
+   "gt2_hit": 0.001,
+   "midplane_std": 0.071,
+   "asym": 0.092
+  },
+  "z": {
+   "two_hit": 0.978,
+   "gt2_hit": 0.022,
+   "midplane_std": 0.088,
+   "asym": 0.119
+  }
+ }
+}

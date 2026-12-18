@@ -1,0 +1,10 @@
+# raw downloads (re-fetch with the URLs in each SOURCE.txt)
+_raw/
+# screening panels (regenerate with scripts/screen_shapes.py)
+_screen/
+# depth maps (~3 MB each; regenerate with: python sds/targets.py all)
+*/depth_front.npy
+*/depth_back.npy
+*/hits.npy
+# probed response matrices (~4 MB per method set; regenerate with scripts/probe_basis.py)
+*/basis/

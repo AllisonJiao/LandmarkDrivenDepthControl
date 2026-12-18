@@ -1,0 +1,31 @@
+{
+ "source": "targets/_raw/food_kiwi_01/food_kiwi_01_1k.gltf",
+ "watertight": true,
+ "parts_before_cleaning": 2,
+ "faces": 7748,
+ "extents": [
+  0.06951959803700447,
+  0.09006310164477327,
+  0.06862715631723404
+ ],
+ "axes": {
+  "x": {
+   "two_hit": 0.983,
+   "gt2_hit": 0.017,
+   "midplane_std": 0.017,
+   "asym": 0.027
+  },
+  "y": {
+   "two_hit": 0.984,
+   "gt2_hit": 0.016,
+   "midplane_std": 0.016,
+   "asym": 0.023
+  },
+  "z": {
+   "two_hit": 0.983,
+   "gt2_hit": 0.017,
+   "midplane_std": 0.016,
+   "asym": 0.022
+  }
+ }
+}

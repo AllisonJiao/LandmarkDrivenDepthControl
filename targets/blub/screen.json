@@ -1,0 +1,31 @@
+{
+ "source": "targets/_raw/blub/blub/blub_triangulated.obj",
+ "watertight": true,
+ "parts_before_cleaning": 1,
+ "faces": 14208,
+ "extents": [
+  1.422926,
+  1.747122,
+  2.908278
+ ],
+ "axes": {
+  "x": {
+   "two_hit": 0.876,
+   "gt2_hit": 0.124,
+   "midplane_std": 0.0,
+   "asym": 0.0
+  },
+  "y": {
+   "two_hit": 0.981,
+   "gt2_hit": 0.019,
+   "midplane_std": 0.087,
+   "asym": 0.106
+  },
+  "z": {
+   "two_hit": 0.891,
+   "gt2_hit": 0.109,
+   "midplane_std": 0.085,
+   "asym": 0.134
+  }
+ }
+}

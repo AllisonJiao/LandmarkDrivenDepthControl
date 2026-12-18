@@ -1,0 +1,31 @@
+{
+ "source": "targets/_raw/food_avocado_01/food_avocado_01_1k.gltf",
+ "watertight": true,
+ "parts_before_cleaning": 1,
+ "faces": 7744,
+ "extents": [
+  0.09518590942025185,
+  0.14323448191862553,
+  0.09456679597496986
+ ],
+ "axes": {
+  "x": {
+   "two_hit": 0.985,
+   "gt2_hit": 0.015,
+   "midplane_std": 0.016,
+   "asym": 0.025
+  },
+  "y": {
+   "two_hit": 0.986,
+   "gt2_hit": 0.014,
+   "midplane_std": 0.041,
+   "asym": 0.072
+  },
+  "z": {
+   "two_hit": 0.987,
+   "gt2_hit": 0.013,
+   "midplane_std": 0.011,
+   "asym": 0.016
+  }
+ }
+}

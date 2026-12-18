@@ -1,0 +1,8 @@
+{
+ "version": 1,
+ "depth_unit": "factor",
+ "handles": [
+  {"at": [0.0, 0.0], "side": -1, "depth": 1.0}
+ ],
+ "sweep": {"handle": 0, "depths": [0.25, 0.5, 2.0, 4.0, 8.0]}
+}
