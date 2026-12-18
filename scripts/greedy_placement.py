@@ -12,22 +12,25 @@ with g_v the response to a LONE handle at v. Placement = subset selection.
           >= margin from the outline, ~grid px apart, plus the FPS handles);
           back-sheet patterns follow by the front/back mirror map (the
           sheets are mirror copies; check_basis.py verifies D's symmetry).
-          -> targets/<shape>/basis/_candidates.npz
+          -> sds/targets/<shape>/basis/_candidates.npz (stamped with the
+          solver settings; select/test refuse a stale file)
   test    (1) span check: each FPS set's probed D lies in span{g_v} of its
           handles; (2) synthetic GT from an FPS set with random factors:
           greedy must drive the u-residual to ~0 by that k.
   select  greedy forward selection (orthogonal matching pursuit) of mirrored
           front/back PAIRS per method, minimizing the M-weighted u-residual
           over valid vertices (unbounded); writes nested sets
-          targets/<shape>/handles/opt_<method>_k<k>.json (k per sheet).
+          sds/targets/<shape>/oracle/opt_<method>_k<k>.json (k per sheet; the oracle/
+          folder keeps them away from the SDS experiment runner).
           Evaluate them with probe_basis.py + sds/evaluate.py like FPS sets.
 
 Usage:
-  python scripts/greedy_placement.py probe  --shape killer_whale [--grid-px 10]
+  python scripts/greedy_placement.py probe  --shape killer_whale [--grid-px 10]   (~5 min)
   python scripts/greedy_placement.py test   --shape killer_whale
   python scripts/greedy_placement.py select --shape killer_whale --k 4 8 16
 """
 import argparse
+import json
 import os
 import sys
 import time
@@ -36,7 +39,7 @@ from concurrent.futures import ThreadPoolExecutor
 import numpy as np
 from scipy.spatial import cKDTree
 
-from common import ROOT, load_base, read_json
+from common import ROOT, TARGETS, bridge_kwargs, load_base, read_json, solver_settings
 from cpp_bridge import run
 from handles import Handle, HandleSet, load_handles, mesh_fingerprint, resolve_vertices, save_handles
 from results import METHODS
@@ -44,7 +47,6 @@ from results import METHODS
 sys.path.insert(0, str(ROOT / "sds"))
 import evaluate as E  # noqa: E402
 
-TARGETS = ROOT / "targets"
 
 
 def mirror_map(scene):
@@ -76,9 +78,9 @@ def candidates(scene, grid_px, margin_px, extra=()):
     return np.array(sorted(chosen), dtype=np.int64)
 
 
-def probe_one(scene_path, fp, v, methods):
+def probe_one(scene_path, fp, v, methods, settings):
     hs = HandleSet(handles=[Handle(vertex=int(v), depth=float(np.sqrt(2.0)))], depth_unit="factor", mesh=fp)
-    out, runs = run(scene_path, hs, methods)
+    out, runs = run(scene_path, hs, methods, **bridge_kwargs(settings))
     cols = {}
     for m, res, fields, err in runs:
         if err:
@@ -88,10 +90,10 @@ def probe_one(scene_path, fp, v, methods):
 
 
 def fps_sets(shape):
-    """targets/<shape>/handles/fps_k<k>.json only (not copies like fps_k4_mod)."""
+    """FPS sets sds/targets/<shape>/handles_k<k>.json (not handles_manual)."""
     import re
-    return sorted((p for p in (TARGETS / shape / "handles").glob("fps_k*.json")
-                   if re.fullmatch(r"fps_k\d+", p.stem)), key=lambda p: int(p.stem[5:]))
+    return sorted((p for p in (TARGETS / shape).glob("handles_k*.json")
+                   if re.fullmatch(r"handles_k\d+", p.stem)), key=lambda p: int(p.stem[9:]))
 
 
 def fps_front_handles(shape, scene):
@@ -109,12 +111,14 @@ def cmd_probe(args):
     margin = args.margin_px if args.margin_px is not None else 2.0 * mean_edge
     cand = candidates(scene, args.grid_px, margin, extra=fps_front_handles(args.shape, scene))
     fp = mesh_fingerprint(scene)
+    settings = solver_settings()
+    print(f"solver settings {settings}")
     print(f"{len(cand)} front candidates (grid {args.grid_px} px, margin {margin:.1f} px), "
           f"{len(METHODS)} methods, {args.jobs} parallel CLI runs")
     G = {m: np.zeros((scene.n, len(cand))) for m in METHODS}
     t0 = time.time()
     with ThreadPoolExecutor(args.jobs) as ex:
-        for j, cols in enumerate(ex.map(lambda v: probe_one(scene_path, fp, v, METHODS), cand)):
+        for j, cols in enumerate(ex.map(lambda v: probe_one(scene_path, fp, v, METHODS, settings), cand)):
             for m in METHODS:
                 G[m][:, j] = cols[m]
             if (j + 1) % 50 == 0:
@@ -122,12 +126,17 @@ def cmd_probe(args):
     out = TARGETS / args.shape / "basis" / "_candidates.npz"
     out.parent.mkdir(parents=True, exist_ok=True)
     np.savez_compressed(out, vertices=cand, perm=mirror_map(scene), grid_px=args.grid_px, margin_px=margin,
+                        settings=json.dumps(settings),
                         **{f"G_{m}": G[m].astype(np.float64) for m in METHODS})
     print(f"-> {out}  ({time.time() - t0:.0f} s)")
 
 
 def load_candidates(shape):
     z = np.load(TARGETS / shape / "basis" / "_candidates.npz")
+    have = json.loads(str(z["settings"])) if "settings" in z else None
+    if have != solver_settings():
+        raise SystemExit(f"_candidates.npz was probed with settings {have}, now {solver_settings()}: "
+                         "run `greedy_placement.py probe` again")
     return z["vertices"], z["perm"], {m: z[f"G_{m}"] for m in METHODS}
 
 
@@ -185,7 +194,8 @@ def write_set(shape, scene, cand, perm, chosen, k, name):
     back = [int(perm[v]) for v in front]
     hs = HandleSet(handles=[Handle(vertex=v, depth=1.0) for v in front + back],
                    depth_unit="factor", mesh=mesh_fingerprint(scene))
-    path = TARGETS / shape / "handles" / f"{name}.json"
+    path = TARGETS / shape / "oracle" / f"{name}.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
     save_handles(hs, str(path))
     return path
 
@@ -209,13 +219,14 @@ def cmd_test(args):
     scene = load_base(scene_path)
     cand, perm, G = load_candidates(args.shape)
     col = {int(v): j for j, v in enumerate(cand)}
-    print("(1) span check: probed D of each FPS set vs span of its lone-handle patterns")
+    print("(1) span check: --basis D of each FPS set vs span of its lone-handle patterns")
     for p in fps_sets(args.shape):
         v = resolve_vertices(scene, load_handles(p))
+        bases = E.get_basis(args.shape, p.stem, list(METHODS))
         k = len(v) // 2
         worst = {}
         for m in METHODS:
-            D, _ = E.load_basis(str(TARGETS / args.shape / "basis" / p.stem / f"basis_{m}.json"))
+            D, _ = bases[m]
             B = np.concatenate([np.c_[G[m][:, col[int(x)]]] for x in v[:k]] +
                                [np.c_[G[m][:, col[int(x)]][perm]] for x in v[:k]], 1)
             coef, *_ = np.linalg.lstsq(B, D, rcond=None)
@@ -223,10 +234,10 @@ def cmd_test(args):
         print(f"  {p.stem}: max relative residual " + ", ".join(f"{m} {e:.1e}" for m, e in worst.items()))
 
     print("(2) synthetic GT: FPS k=4 handles, random factors in [0.7, 1.4], exact u (no raster)")
-    hs = load_handles(TARGETS / args.shape / "handles" / "fps_k4.json")
+    hs = load_handles(TARGETS / args.shape / "handles_k4.json")
     v = resolve_vertices(scene, hs)
     f = np.random.default_rng(1).uniform(0.7, 1.4, len(v))
-    h_true = E.solve_heights(scene_path, hs, f, list(METHODS))
+    h_true = E.solve_heights(scene_path, hs, f, list(METHODS), solver_settings())
     I = np.nonzero(~scene.is_fixed)[0]
     sw = np.sqrt(scene.M[I])
     A_w = lambda vec: sw * vec[I]  # noqa: E731

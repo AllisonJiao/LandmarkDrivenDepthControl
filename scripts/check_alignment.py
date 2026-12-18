@@ -1,13 +1,13 @@
 """B3: check that a traced scene lines up with its GT template.
 
 Compares the traced silhouette (the scene's triangles projected to the canvas)
-with the GT silhouette (targets/<shape>/hits.npy > 0), both in canvas pixels:
+with the GT silhouette (sds/targets/<shape>/hits.npy > 0), both in canvas pixels:
   - IoU, and the integer 2D shift (within +-search px) that maximizes it;
   - outline distance: for each outline vertex of the scene, the distance to
     the GT silhouette boundary in px (+ outside the GT, - inside);
   - coverage: fraction of interior scene vertices that land inside the GT
     silhouette (vertices outside have no GT depth).
-Writes targets/<shape>/alignment.json and alignment.png (overlay).
+Writes sds/targets/<shape>/alignment.json and alignment.png (overlay).
 
 Usage: python scripts/check_alignment.py killer_whale [--scene PATH] [--search 15]
 """
@@ -19,7 +19,7 @@ import numpy as np
 from PIL import Image, ImageDraw
 from scipy import ndimage
 
-ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "targets")
+ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "sds", "targets")
 
 
 def raster_scene(V, F, W, H):
@@ -50,7 +50,7 @@ def shifted(m, dx, dy):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("shape")
-    ap.add_argument("--scene", help="default: targets/<shape>/scene.json")
+    ap.add_argument("--scene", help="default: sds/targets/<shape>/scene.json")
     ap.add_argument("--search", type=int, default=15, help="max shift searched, px")
     args = ap.parse_args()
     tdir = os.path.join(ROOT, args.shape)

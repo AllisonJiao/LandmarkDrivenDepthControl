@@ -39,6 +39,35 @@ def heatmap_cmap():
     return cmap
 
 
+# --- final project (B): targets and the solver settings of the SDS runs ------------
+
+# Ground-truth targets, one folder per shape, in Part A's layout (A6 reads
+# <TARGETS>/<shape>/scene.json and the handle files named in
+# sds/configs/experiments.json): handles_k<k>.json (FPS), handles_manual.json,
+# oracle/opt_<method>_k<k>.json (greedy oracle-optimal; never used for SDS).
+TARGETS = ROOT / "sds" / "targets"
+# Part A's settings for every SDS run (A5 tunes and freezes them). B's
+# evaluation reads the G2/P2 radius and the weight from here, so the oracle
+# and the metrics always use the same solver as the runs.
+RUN_CONFIG = ROOT / "sds" / "configs" / "default_handles.json"
+
+
+def solver_settings(config=RUN_CONFIG):
+    """{radius (edges), radius_px (or None), weight (or None)} exactly as
+    run_experiments.py builds its basis settings from the run config."""
+    from config import load_config  # sds/config.py (Part A)
+    s = load_config(str(config))
+    return {"radius": float(s.get("radius", 4.0)),
+            "radius_px": None if s.get("radius_px") is None else float(s["radius_px"]),
+            "weight": None if s.get("weight") is None else float(s["weight"])}
+
+
+def bridge_kwargs(settings):
+    """solver_settings() as keyword arguments of cpp_bridge.run / basis."""
+    return {"R_edges": settings["radius"], "R_px": settings["radius_px"],
+            "weight": settings["weight"]}
+
+
 def load_base(path):
     """A scene file used as the base shape. Its landmarks and solve fields are
     ignored by the B5 scripts (handles come from a handle file), so a scene

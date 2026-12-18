@@ -11,6 +11,8 @@
   "k16": "handles_k16.json"
  },
  "seeds": [0, 1],
- "prompts": {},
+ "prompts": {
+  "killer_whale": "a killer whale"
+ },
  "shapes": []
 }

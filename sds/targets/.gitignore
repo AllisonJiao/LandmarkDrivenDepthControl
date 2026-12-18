@@ -1,0 +1,11 @@
+# B's ground-truth targets (B1-B4). Meshes and SOURCE.txt ARE committed (team
+# decision 2026-12-17: CC0 / public domain / CC BY with the credit in SOURCE.txt).
+# raw/ (the original downloads) is ignored by the root .gitignore.
+# screening panels (regenerate with scripts/screen_shapes.py)
+_screen/
+# depth maps (~3 MB each; regenerate with: python sds/targets.py all)
+*/depth_front.npy
+*/depth_back.npy
+*/hits.npy
+# response matrices, cached by sds/evaluate.py get_basis() (regenerated when stale)
+*/basis/

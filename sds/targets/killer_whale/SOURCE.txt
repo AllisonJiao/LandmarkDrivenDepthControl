@@ -3,7 +3,7 @@ url:      https://skfb.ly/6SI7C (Sketchfab)
 author:   Trouvaille
 licence:  CC BY 4.0, http://creativecommons.org/licenses/by/4.0/  -> credit required:
           "Killer Whale" (https://skfb.ly/6SI7C) by Trouvaille, licensed under CC BY 4.0.
-download: killer_whale.glb (glTF binary), 2026-12-15, copy in targets/_raw/sketchfab/
+download: killer_whale.glb (glTF binary), 2026-12-15, copy in sds/targets/raw/sketchfab/
 processing: scripts/screen_shapes.py (geometry only, vertices merged across UV seams;
           already one part, watertight, 3072 faces); units as in the file (y up)
 view axis (suggested): x (side view; exact mirror plane: midplane_std 0.001, asym 0.000,

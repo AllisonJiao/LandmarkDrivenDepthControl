@@ -15,9 +15,12 @@ handles would keep its default shape.
       of a fitted target blows up; default 2 mean edge lengths.
 
 Writes vertex handles (factor 1, with the mesh fingerprint) to
-targets/<shape>/handles/fps_k<k>.json, k = handles PER SHEET.
+sds/targets/<shape>/handles_k<k>.json, k = handles PER SHEET: the names Part A's
+experiment runner reads (sds/configs/experiments.json, handle_sets k4/k8/k16).
+(A's run_sds.py --handles-per-sheet has its own FPS without the outline
+margin and the mirroring; the experiments use these files.)
 
-Usage: python scripts/place_handles.py --scene targets/killer_whale/scene.json --k 4 8 16
+Usage: python scripts/place_handles.py --scene sds/targets/killer_whale/scene.json --k 4 8 16
 """
 import argparse
 import os
@@ -75,20 +78,20 @@ def main():
     ap.add_argument("--margin-px", type=float, default=None,
                     help="min distance from the outline, px (default: 2 mean edges)")
     ap.add_argument("--no-mirror", action="store_true", help="independent FPS on the back sheet")
-    ap.add_argument("--out-dir", help="default: <scene dir>/handles")
+    ap.add_argument("--out-dir", help="default: the scene's folder")
     args = ap.parse_args()
 
     scene = load_base(args.scene)
     mean_edge = float(read_json(args.scene).get("mean_edge", 0.0))
     margin = args.margin_px if args.margin_px is not None else 2.0 * mean_edge
-    out_dir = args.out_dir or os.path.join(os.path.dirname(os.path.abspath(args.scene)), "handles")
+    out_dir = args.out_dir or os.path.dirname(os.path.abspath(args.scene))
     os.makedirs(out_dir, exist_ok=True)
     fp = mesh_fingerprint(scene)
     for k in args.k:
         v = place(scene, k, margin, mirror=not args.no_mirror)
         hs = HandleSet(handles=[Handle(vertex=int(i), depth=1.0) for i in v],
                        depth_unit="factor", mesh=fp)
-        path = os.path.join(out_dir, f"fps_k{k}.json")
+        path = os.path.join(out_dir, f"handles_k{k}.json")
         save_handles(hs, path)
         P = scene.V_input[v, :2]
         print(f"k={k:2d}/sheet -> {path}  (margin {margin:.1f} px; "

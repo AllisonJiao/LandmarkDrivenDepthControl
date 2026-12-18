@@ -18,7 +18,7 @@ With --export DIR, the cleaned mesh is written to DIR/mesh.obj (one input only).
 
 Usage:
   python scripts/screen_shapes.py MESH [MESH ...] --out OUT_DIR
-  python scripts/screen_shapes.py RAW.gltf --out targets/_screen --export targets/avocado
+  python scripts/screen_shapes.py RAW.gltf --out sds/targets/_screen --export sds/targets/avocado
   (for a multi-mesh gltf, pick one geometry with MESH#i)
 """
 import argparse

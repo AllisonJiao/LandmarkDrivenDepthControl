@@ -43,19 +43,7 @@
    "depth": 1.0
   },
   {
-   "vertex": 3620,
-   "depth": 1.0
-  },
-  {
-   "vertex": 3656,
-   "depth": 1.0
-  },
-  {
-   "vertex": 3600,
-   "depth": 1.0
-  },
-  {
-   "vertex": 3606,
+   "vertex": 3529,
    "depth": 1.0
   },
   {
@@ -63,7 +51,19 @@
    "depth": 1.0
   },
   {
+   "vertex": 3415,
+   "depth": 1.0
+  },
+  {
+   "vertex": 3606,
+   "depth": 1.0
+  },
+  {
    "vertex": 3396,
+   "depth": 1.0
+  },
+  {
+   "vertex": 3420,
    "depth": 1.0
   },
   {
@@ -107,19 +107,7 @@
    "depth": 1.0
   },
   {
-   "vertex": 2255,
-   "depth": 1.0
-  },
-  {
-   "vertex": 2291,
-   "depth": 1.0
-  },
-  {
-   "vertex": 2235,
-   "depth": 1.0
-  },
-  {
-   "vertex": 2241,
+   "vertex": 2164,
    "depth": 1.0
   },
   {
@@ -127,7 +115,19 @@
    "depth": 1.0
   },
   {
+   "vertex": 2050,
+   "depth": 1.0
+  },
+  {
+   "vertex": 2241,
+   "depth": 1.0
+  },
+  {
    "vertex": 2031,
+   "depth": 1.0
+  },
+  {
+   "vertex": 2055,
    "depth": 1.0
   }
  ],
