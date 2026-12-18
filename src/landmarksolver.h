@@ -27,11 +27,12 @@
 #include "landmarks.h"
 
 // Quadratic form Q of the correction du (energy 0.5 * du' Q du), built from
-// the flat cotangent Laplacian L (negative semi-definite) and the diagonal
-// mass matrix M (Minv is its inverse).
+// the flat cotangent Laplacian L (negative semi-definite) and the inverse of
+// the diagonal mass matrix M: the pressure energy dp'M dp over the interior
+// rows only (isFixed marks the outline, whose rows are dropped).
 Eigen::SparseMatrix<double> buildEnergy(const Eigen::SparseMatrix<double> &L,
-                                        const Eigen::SparseMatrix<double> &M,
-                                        const Eigen::SparseMatrix<double> &Minv);
+                                        const Eigen::SparseMatrix<double> &Minv,
+                                        const std::vector<bool> &isFixed);
 
 // How landmark targets become a new rest shape. Every method hits the target
 // u at each handle exactly (P3 in hard mode); they differ in which field
@@ -40,7 +41,7 @@ Eigen::SparseMatrix<double> buildEnergy(const Eigen::SparseMatrix<double> &L,
 //   G2  du with a radial falloff of radius R
 //   P1  dp at the handle vertex only, du = forward(dp)
 //   P2  dp with a radial falloff of radius R, du = forward(dp)
-//   P3  dp everywhere, minimizing the energy of buildEnergy (KKT solve)
+//   P3  dp everywhere, minimizing the interior dp'M dp (buildEnergy, KKT solve)
 // The values match the method dropdown in the web UI.
 enum class HandleMethod { G1 = 0, G2 = 1, P1 = 2, P2 = 3, P3 = 4 };
 
@@ -58,6 +59,11 @@ class LandmarkSolver {
   // Solves for the current landmark factors and writes the new rest heights
   // into VRestOut (x,y are copied from the default mesh).
   bool solve(const std::vector<Landmark> &lms, Eigen::MatrixXd &VRestOut);
+  // The response of the current constraints to the targets, for sds/: every
+  // method is linear in r, so column k (n x k) is the du of r = e_k, and any
+  // factors give du = D r with r_k = (f_k^2 - 1) u0(v_k). Needs a successful
+  // setConstraints with the same landmarks; anchors keep their columns.
+  bool responseMatrix(const std::vector<Landmark> &lms, Eigen::MatrixXd &D);
 
   // Take effect at the next setConstraints. The falloff radius R of G2 and P2
   // is in mean edge lengths of the rest mesh, so one value gives the same
@@ -68,6 +74,8 @@ class LandmarkSolver {
   double getFalloffRadius() const { return radiusEdges; }
   // R in canvas pixels on the current mesh
   double falloffRadiusPixels() const { return radiusEdges * meanEdge; }
+  // mean x,y edge length of the rest mesh (prepare), the unit of R
+  double meanEdgeLength() const { return meanEdge; }
 
   // Writes the default mesh, the flat operators L and M, the outline
   // indices, the landmarks and the fields of the last solve as JSON for the

@@ -1,0 +1,18 @@
+{
+ "_about": "run_sds.py settings for every handles experiment (run_experiments.py passes this file as --config). Keys are run_sds.py options without the dashes. Until A5 tunes and freezes them these are the A4 defaults.",
+ "param": "handles",
+ "model": "stable-diffusion-v1-5/stable-diffusion-v1-5",
+ "prompt_template": "a grey clay sculpture of {prompt}, {view} view",
+ "iters": 400,
+ "views_per_step": 3,
+ "lr": 0.01,
+ "lr_decay": 0.1,
+ "average_last": 100,
+ "cfg": 100,
+ "reg": 100,
+ "light_jitter": 0,
+ "radius_px": 27,
+ "res": 512,
+ "distance": 3.2,
+ "front_weight": 0.5
+}

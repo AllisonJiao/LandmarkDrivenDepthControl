@@ -18,11 +18,22 @@ using namespace std;
 using namespace Eigen;
 
 SparseMatrix<double> buildEnergy(const SparseMatrix<double> &L,
-                                 const SparseMatrix<double> &M,
-                                 const SparseMatrix<double> &Minv) {
+                                 const SparseMatrix<double> &Minv,
+                                 const vector<bool> &isFixed) {
+  // Q = L' S M^-1 S L with S zeroing the outline rows, so du'Q du is the
+  // interior pressure energy dp'M dp (dp = M^-1 L du; pressure exists only on
+  // the interior). The outline rows of L join the front and back sheets
+  // (milestone1_plan.md D1), so keeping them made a front handle move the back
+  // sheet. An all-false isFixed gives the old every-row energy L'M^-1 L.
   // Alternative triharmonic. Smoother but less local
   // return L.transpose() * Minv * (-1) * L * Minv * L.transpose();
-  return L.transpose() * Minv * L;
+  vector<Triplet<double>> diag;
+  for (int i = 0; i < L.rows(); i++)
+    if (!isFixed[i]) diag.emplace_back(i, i, 1.0);
+  SparseMatrix<double> S(L.rows(), L.rows());
+  S.setFromTriplets(diag.begin(), diag.end());
+  const SparseMatrix<double> SL = S * L;  // S M^-1 S = M^-1 S for diagonal M
+  return SparseMatrix<double>(SL.transpose()) * Minv * SL;
 }
 
 const char *handleMethodName(HandleMethod method) {
@@ -53,7 +64,6 @@ void LandmarkSolver::prepare(const MatrixXd &VDefault, const MatrixXi &F,
   igl::cotmatrix(VFlat, F, L);
   igl::massmatrix(VFlat, F, igl::MASSMATRIX_TYPE_VORONOI, M);
   igl::invert_diag(M, Minv);
-  Q = buildEnergy(L, M, Minv);
 
   // mean x,y edge length, the unit of the falloff radius
   MatrixXi E;
@@ -75,6 +85,7 @@ void LandmarkSolver::prepare(const MatrixXd &VDefault, const MatrixXi &F,
   for (int i : fixedSet) fixedIdx(c++) = i;
   isFixed.assign(VDefault.rows(), false);
   for (int i: fixedSet) isFixed[i] = true;
+  Q = buildEnergy(L, Minv, isFixed);  // P3's energy needs the outline set
 
   // interior vertices I and their inverse map (-1 on the fixed vertices)
   interiorIdx.clear();
@@ -301,6 +312,25 @@ bool LandmarkSolver::solveBaseline(const vector<Landmark> &lms,
   return true;
 }
 
+bool LandmarkSolver::responseMatrix(const vector<Landmark> &lms, MatrixXd &D) {
+  // The same per-frame solves as solve(), one unit target at a time. G2, P1
+  // and P2 reuse basisLU (D = basis A^-1); P3 reuses its KKT factorization,
+  // hard or soft, which is linear in r as well.
+  if (!ready || !factored || lms.empty() || lms.size() != numConstraints)
+    return false;
+  const int n = VDefault.rows(), k = lms.size();
+  D.resize(n, k);
+  for (int j = 0; j < k; j++) {
+    const VectorXd r = VectorXd::Unit(k, j);
+    VectorXd col = VectorXd::Zero(n);
+    const bool ok = method == HandleMethod::P3 ? solveP3(r, col)
+                                               : solveBaseline(lms, r, col);
+    if (!ok) return false;
+    D.col(j) = col;
+  }
+  return true;
+}
+
 bool LandmarkSolver::factorBasis() {
   // A(m, k) = basis(v_m, k): how far handle m moves per unit coefficient of
   // handle k. P1's A is -K_II^-1 (restricted) times the handle masses, which
@@ -379,7 +409,16 @@ bool LandmarkSolver::exportScene(const string &path,
                          {"anchor", lm.anchor},
                          {"baseHeight", lm.baseHeight}});
 
-  const VectorXd u = u0 + du;
+  // With no landmarks the result is the default inflation whether or not
+  // solve() ran since prepare(): the app solves only when landmarks change, so
+  // a freshly inflated sketch would otherwise export "ok": false, and removing
+  // every landmark could leave the last set's fields.
+  const bool none = lms.empty();
+  const VectorXd zero = VectorXd::Zero(VDefault.rows());
+  const VectorXd &duE = none ? zero : du, &dpE = none ? zero : dp,
+                 &duOutE = none ? zero : duOut, &dpOutE = none ? zero : dpOut,
+                 &dhOutE = none ? zero : dhOut;
+  const VectorXd u = u0 + duE;
   const VectorXd h = u.array().sign() * u.array().abs().sqrt();
 
   json scene = {{"version", 2},
@@ -400,13 +439,13 @@ bool LandmarkSolver::exportScene(const string &path,
                 {"radius", radiusEdges},  // in mean edge lengths
                 {"radius_px", falloffRadiusPixels()},
                 {"weight", isinf(weight) ? json(nullptr) : json(weight)},  // null = hard
-                {"ok", solveOk},
+                {"ok", none || solveOk},
                 {"h", list(h)},
-                {"du", list(du)},
-                {"dp", list(dp)},
-                {"du_out", list(duOut)},
-                {"dp_out", list(dpOut)},
-                {"dh_out", list(dhOut)}};
+                {"du", list(duE)},
+                {"dp", list(dpE)},
+                {"du_out", list(duOutE)},
+                {"dp_out", list(dpOutE)},
+                {"dh_out", list(dhOutE)}};
 
   ofstream out(path);
   if (!out) return false;

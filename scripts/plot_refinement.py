@@ -68,9 +68,8 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
     keys = sorted({k for *_, m in table for k in m})
     with open(out / "refinement.csv", "w", newline="") as f:
-        # TODO(B5): update when Part A lands interior-row P3 (Delta 1) in C++
         R_desc = f"{args.R} edges" if args.R is not None else f"{args.R_px} px"
-        f.write(f"# handle_file: {args.handles}\n# R: {R_desc}\n# p3: C++ (every row)\n")
+        f.write(f"# handle_file: {args.handles}\n# R: {R_desc}\n# p3: C++ (interior rows)\n")
         w = csv.writer(f)
         w.writerow(["scene", "n", "mean_edge_px", "method", *keys])
         for path, n, h_px, method, m in table:
