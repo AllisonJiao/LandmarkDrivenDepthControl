@@ -26,14 +26,22 @@ Experiment file (configs/experiments.json; paths relative to the repository):
   run_config   run_sds.py settings for every run (configs/default_handles.json);
                --set key=value overrides one for this invocation
   runs_dir, targets_dir
+  basis_dir    where the bases go, default "{runs}/{shape}/basis/{set}";
+               "targets/{shape}/basis/{set}" is where sds/evaluate.py reads them
   methods, seeds
   handle_sets  {set: a handle file in the shape's folder, or {"per_sheet": k}:
                k handles per sheet by farthest-point sampling, written to
                <runs>/<shape>/handles/<set>.json}
   prompts      {shape: the object in the prompt template, e.g. "a fish"}
+  shape_settings  {shape: run settings of that shape only, e.g.
+               {"drawing_view": "side", "facing": "right"} for an animal
+               traced from the side}
   shapes       [] for every <targets_dir>/<shape>/scene.json; or a list of
-               names, or of {"name", "scene", "prompt", "handle_sets"} (these
-               handle files are paths from the repository root)
+               names, or of {"name", "scene", "prompt", "handle_sets",
+               "settings"} (these handle files are paths from the repository
+               root)
+Each shape's runs get one settings file, <runs>/settings/<shape>_<hash>.json:
+the run_config's settings, the shape's own and its prompt, then --set.
 """
 
 import argparse
@@ -98,6 +106,8 @@ class Shape:
     scene: Path
     prompt: str = None
     handle_sets: dict = field(default_factory=dict)  # set -> {"file": Path} or {"per_sheet": k}
+    settings: dict = field(default_factory=dict)  # run settings of this shape only
+    config_id: str = None  # hash of every setting its runs get, the prompt included
 
 
 @dataclass
@@ -114,6 +124,7 @@ class Group:
     factors: np.ndarray = None
     anchors: np.ndarray = None
     inputs: dict = None
+    basis_settings: dict = None  # radius, radius_px, weight
 
     def basis_path(self, method):
         return self.basis_dir / f"basis_{method}.json"
@@ -155,12 +166,15 @@ def load_shapes(exp):
                      for s, spec in e.get("handle_sets", {}).items()})
         scene = repo_path(e["scene"]) if "scene" in e else folder / "scene.json"
         prompt = e.get("prompt", exp.get("prompts", {}).get(e["name"]))
-        shapes.append(Shape(e["name"], scene, prompt, sets))
+        own = {**exp.get("shape_settings", {}).get(e["name"], {}), **e.get("settings", {})}
+        shapes.append(Shape(e["name"], scene, prompt, sets,
+                            {k.replace("-", "_"): v for k, v in own.items()}))
     return shapes
 
 
-def resolve_group(shape, set_name, spec, runs, basis_settings, cli, scenes):
-    g = Group(shape, set_name, runs / shape.name / "basis" / set_name)
+def resolve_group(shape, set_name, spec, runs, basis_dir, basis_settings, cli, scenes):
+    g = Group(shape, set_name, repo_path(basis_dir.format(runs=runs, shape=shape.name,
+                                                          set=set_name)))
     if not shape.scene.exists():
         g.problem = f"no scene {rel(shape.scene)}"
         return g
@@ -198,9 +212,10 @@ def resolve_group(shape, set_name, spec, runs, basis_settings, cli, scenes):
     return g
 
 
-def run_status(run, config_id):
+def run_status(run):
     """(status, note) of a run from its run.json (see the module docstring)."""
     g = run.group
+    config_id = g.shape.config_id
     record = run.out / "run.json"
     if not record.exists():
         return ("blocked", g.problem) if g.problem else ("todo", "")
@@ -286,18 +301,21 @@ def log_failure(path, run, error, log=None):
         f.write(json.dumps(entry) + "\n")
 
 
-def launch(run, settings_file, timeout):
-    """Runs run_sds.py; returns None on success, else what went wrong."""
+def launch(run, settings_file, timeout, online=False):
+    """Runs run_sds.py with its shape's settings file (which holds the prompt);
+    returns None on success, else what went wrong."""
     g = run.group
     run.out.mkdir(parents=True, exist_ok=True)
     if (run.out / "run.json").exists():  # a stale run being redone: keep its record
         os.replace(run.out / "run.json", run.out / "run.stale.json")
     cmd = [sys.executable, rel(SDS / "run_sds.py"), "--config", rel(settings_file),
            "--param", "handles", "--scene", rel(g.shape.scene), "--shape", g.shape.name,
-           "--prompt", g.shape.prompt, "--method", run.method,
+           "--method", run.method,
            "--basis", rel(g.basis_path(run.method)), "--handles", rel(g.handle_file),
            "--seed", str(run.seed), "--out", rel(run.out)]
     env = {**os.environ, "PYTHONUNBUFFERED": "1", "PYTHONIOENCODING": "utf-8"}
+    if not online:  # the model is cached: no Hugging Face check that can drop a run
+        env["HF_HUB_OFFLINE"] = "1"
     log = run.out / "run_sds.log"
     with open(log, "w", encoding="utf-8") as f:
         f.write(" ".join(cmd) + "\n\n")
@@ -354,19 +372,20 @@ def main():
     ap.add_argument("--rerun-stale", action="store_true")
     ap.add_argument("--limit", type=int, default=None, help="start at most this many runs")
     ap.add_argument("--timeout", type=float, default=3600.0, help="seconds per run")
+    ap.add_argument("--online", action="store_true",
+                    help="let runs reach Hugging Face (only to download the model the "
+                         "first time; by default runs use the cached copy offline)")
     args = ap.parse_args()
 
     exp = read_json(args.config)
-    settings = {**load_config(repo_path(exp["run_config"])), **parse_set(args.set)}
-    config_id = settings_hash(settings)
+    file_settings, overrides = load_config(repo_path(exp["run_config"])), parse_set(args.set)
     runs_dir = repo_path(args.runs_dir or exp.get("runs_dir", "sds/runs"))
+    basis_dir = exp.get("basis_dir", "{runs}/{shape}/basis/{set}")
     bad = [m for m in exp["methods"] if m not in METHODS]
     if bad:
         raise SystemExit(f"{args.config}: unknown methods {bad}")
     methods = pick(exp["methods"], args.methods, "methods")
     seeds = pick(exp["seeds"], args.seeds, "seeds")
-    basis_settings = {"radius": settings.get("radius", 4.0),
-                      "radius_px": settings.get("radius_px"), "weight": settings.get("weight")}
 
     shapes = load_shapes(exp)
     if not shapes:
@@ -375,18 +394,30 @@ def main():
         return 0
     shapes = [s for s in shapes if s.name in pick([s.name for s in shapes], args.shapes, "shapes")]
 
+    # every setting a shape's runs get: the file's, the shape's own (its prompt
+    # too), then --set; its hash tells which finished runs are stale
+    full_settings = {}
+    for shape in shapes:
+        prompt = {"prompt": shape.prompt} if shape.prompt else {}
+        full_settings[shape.name] = {**file_settings, **shape.settings, **prompt, **overrides}
+        shape.config_id = settings_hash(full_settings[shape.name])
+
     cli, scenes, groups, runs = cli_id(), {}, [], []
     for shape in shapes:
+        s = full_settings[shape.name]
+        basis_settings = {"radius": s.get("radius", 4.0), "radius_px": s.get("radius_px"),
+                          "weight": s.get("weight")}
         sets = pick(list(shape.handle_sets), args.sets, "handle sets") if args.sets else \
             list(shape.handle_sets)
         for set_name in sets:
             g = resolve_group(shape, set_name, shape.handle_sets[set_name], runs_dir,
-                              basis_settings, cli, scenes)
+                              basis_dir, basis_settings, cli, scenes)
+            g.basis_settings = basis_settings
             groups.append(g)
             for method in methods:
                 for seed in seeds:
                     r = Run(g, method, seed, runs_dir / shape.name / f"{method}_{set_name}_seed{seed}")
-                    r.status, r.note = run_status(r, config_id)
+                    r.status, r.note = run_status(r)
                     runs.append(r)
 
     def to_start():
@@ -400,11 +431,15 @@ def main():
     if args.dry_run:
         return 0
 
-    # the effective settings, as the file every run gets (and run.json names)
-    settings_file = runs_dir / "settings" / f"{config_id}.json"
-    settings_file.parent.mkdir(parents=True, exist_ok=True)
-    write_json_atomic(settings_file, {"_from": rel(repo_path(exp["run_config"])),
-                                      "_overrides": parse_set(args.set), **settings})
+    # each shape's effective settings, as the file its runs get (run.json names it)
+    settings_files = {}
+    for shape in shapes:
+        path = runs_dir / "settings" / f"{shape.name}_{shape.config_id}.json"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        write_json_atomic(path, {"_from": rel(repo_path(exp["run_config"])),
+                                 "_shape": shape.settings, "_overrides": overrides,
+                                 **full_settings[shape.name]})
+        settings_files[shape.name] = path
     failures = runs_dir / "failures.jsonl"
 
     # every basis first (a second or less each): solver problems show up before
@@ -414,7 +449,7 @@ def main():
         if g.problem:
             continue
         try:
-            prepare_group(g, exp["methods"], basis_settings)
+            prepare_group(g, exp["methods"], g.basis_settings)
         except Exception as e:  # noqa: BLE001 - logged, then the group's runs are skipped
             g.problem = f"basis failed: {str(e).strip().splitlines()[0]}"
             for r in first:
@@ -424,7 +459,7 @@ def main():
             print(f"basis {g.shape.name} / {g.set}: FAILED ({g.problem})")
     stale_before = sum(r.status == "stale" for r in runs)
     for r in runs:
-        r.status, r.note = run_status(r, config_id)
+        r.status, r.note = run_status(r)
     if sum(r.status == "stale" for r in runs) > stale_before:
         print("with the current bases:")
         print_plan(groups, runs)
@@ -434,12 +469,13 @@ def main():
     if not queue:
         print("nothing to run")
         return 1 if failed else 0
-    print(f"running {len(queue)}, {eta(runs, len(queue))}; settings {rel(settings_file)}")
+    print(f"running {len(queue)}, {eta(runs, len(queue))}; settings in "
+          f"{rel(runs_dir / 'settings')}")
     for i, r in enumerate(queue, 1):
         print(f"[{i}/{len(queue)}] {r.name} ...", end=" ", flush=True)
         t0 = time.perf_counter()
         try:
-            error = launch(r, settings_file, args.timeout)
+            error = launch(r, settings_files[r.group.shape.name], args.timeout, args.online)
         except KeyboardInterrupt:
             print(f"\ninterrupted: {r.name} has no run.json and runs again next time")
             return 130

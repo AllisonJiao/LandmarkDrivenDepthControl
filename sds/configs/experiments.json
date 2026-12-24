@@ -1,16 +1,26 @@
 {
- "_about": "The experiment matrix of final_task_division.md section 9, read by run_experiments.py. With shapes empty, every sds/targets/<shape>/scene.json is a shape; each needs a prompt below. Handle sets are file names in the shape's folder (B4).",
+ "_about": "The experiment matrix of final_task_division.md section 9, read by run_experiments.py. With shapes empty, every targets/<shape>/scene.json is a shape; each needs a prompt below. Handle sets are files in the shape's folder (B4: targets/<shape>/handles/). Bases go where sds/evaluate.py reads them.",
  "run_config": "sds/configs/default_handles.json",
  "runs_dir": "sds/runs",
- "targets_dir": "sds/targets",
+ "targets_dir": "targets",
+ "basis_dir": "targets/{shape}/basis/{set}",
  "methods": ["G1", "G2", "P1", "P2", "P3"],
  "handle_sets": {
-  "manual": "handles_manual.json",
-  "k4": "handles_k4.json",
-  "k8": "handles_k8.json",
-  "k16": "handles_k16.json"
+  "fps_k4": "handles/fps_k4.json",
+  "fps_k8": "handles/fps_k8.json",
+  "fps_k16": "handles/fps_k16.json"
  },
  "seeds": [0, 1],
- "prompts": {},
+ "prompts": {
+  "killer_whale": "a killer whale",
+  "avocado": "an avocado",
+  "blub": "a fish",
+  "kiwi": "a kiwi fruit",
+  "lime": "a lime"
+ },
+ "shape_settings": {
+  "killer_whale": {"drawing_view": "side", "facing": "right"},
+  "blub": {"drawing_view": "side", "facing": "right"}
+ },
  "shapes": []
 }
