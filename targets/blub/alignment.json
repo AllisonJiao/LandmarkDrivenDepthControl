@@ -1,0 +1,21 @@
+{
+ "scene": "scene.json",
+ "iou": 0.9732,
+ "best_shift_px": [
+  1,
+  1
+ ],
+ "iou_at_best_shift": 0.976,
+ "outline_dist_px": {
+  "mean_abs": 1.34,
+  "rms": 1.44,
+  "p95_abs": 2.24,
+  "max_abs": 4.24,
+  "mean_signed": 1.01
+ },
+ "traced_px": 71810,
+ "gt_px": 70107,
+ "traced_outside_gt_px": 1815,
+ "gt_not_traced_px": 112,
+ "interior_vertices_inside_gt": 0.9946
+}
