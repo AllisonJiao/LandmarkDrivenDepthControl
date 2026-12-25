@@ -3,8 +3,8 @@ placement (FPS, manual if present, greedy oracle-optimal = upper bound).
 
 Runs sds/evaluate.py's evaluate_rows (response matrices from landmark_cli
 --basis, cached; solver settings from Part A's run config): FPS sets
-handles_k<k> and handles_manual under every method, greedy sets
-oracle/opt_<method>_k<k> only under their own method.
+handles/fps_k<k> and handles/manual under every method, greedy sets
+handles/opt_<method>_k<k> only under their own method.
 
 Outputs: results/<shape>_placement.csv and results/<shape>_placement.png
 (depth error, Chamfer, volume ratio, side IoU vs k).
@@ -35,14 +35,14 @@ def main():
 
     jobs = []  # (placement, k, handle set, methods)
     for k in args.k:
-        if (hdir / f"handles_k{k}.json").exists():
-            jobs.append(("fps", k, f"handles_k{k}", list(METHODS)))
+        if (hdir / "handles" / f"fps_k{k}.json").exists():
+            jobs.append(("fps", k, f"handles/fps_k{k}", list(METHODS)))
         for m in METHODS:
-            if (hdir / "oracle" / f"opt_{m}_k{k}.json").exists():
-                jobs.append(("greedy", k, f"oracle/opt_{m}_k{k}", [m]))
-    if (hdir / "handles_manual.json").exists():
-        n = len(load_handles(hdir / "handles_manual.json").handles)
-        jobs.append(("manual", n // 2, "handles_manual", list(METHODS)))
+            if (hdir / "handles" / f"opt_{m}_k{k}.json").exists():
+                jobs.append(("greedy", k, f"handles/opt_{m}_k{k}", [m]))
+    if (hdir / "handles" / "manual.json").exists():
+        n = len(load_handles(hdir / "handles" / "manual.json").handles)
+        jobs.append(("manual", n // 2, "handles/manual", list(METHODS)))
 
     rows = []
     for placement, k, hsname, methods in jobs:

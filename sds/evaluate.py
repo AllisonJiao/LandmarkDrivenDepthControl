@@ -47,19 +47,20 @@ canvas px.  Everything below works in normalized units and reports px.
    the depth error uses only valid vertices.
 
 Usage:
-Handle sets are named by their path in sds/targets/<shape>/ without .json:
-handles_k4, handles_k8, handles_k16 (FPS), handles_manual, oracle/opt_P2_k8.
+Handle sets are named by their path in targets/<shape>/ without .json:
+handles/fps_k4, handles/fps_k8, handles/fps_k16 (FPS), handles/manual,
+handles/opt_P2_k8 (greedy, oracle only).
 The solver settings (G2/P2 radius, weight) come from Part A's run config
 (common.solver_settings(), sds/configs/default_handles.json), the same as the
 SDS runs; response matrices come from landmark_cli --basis (A1) and are cached
-in sds/targets/<shape>/basis/, rebuilt when the settings, handles, scene or
+in targets/<shape>/basis/, rebuilt when the settings, handles, scene or
 CLI build change (get_basis).
 
 Usage:
-  python sds/evaluate.py oracle   --shape killer_whale --handles handles_k4 handles_k8 handles_k16
-  python sds/evaluate.py evaluate --shape killer_whale --handles handles_k4 handles_k8 handles_k16
+  python sds/evaluate.py oracle   --shape killer_whale --handles handles/fps_k4 handles/fps_k8 handles/fps_k16
+  python sds/evaluate.py evaluate --shape killer_whale --handles handles/fps_k4 handles/fps_k8 handles/fps_k16
           [--runs sds/runs/killer_whale]   (default: that folder if it exists)
-  python sds/evaluate.py selftest --shape killer_whale --handles handles_k8
+  python sds/evaluate.py selftest --shape killer_whale --handles handles/fps_k8
 """
 import argparse
 import csv
@@ -80,7 +81,7 @@ from handles import HandleSet, Handle, load_handles, resolve_vertices  # noqa: E
 import cpp_bridge  # noqa: E402
 from results import METHODS  # noqa: E402
 
-TARGETS = str(_TARGETS)  # sds/targets
+TARGETS = str(_TARGETS)  # targets/ at the repository root
 RUNS = os.path.join(HERE, "runs")  # Part A's runs_dir (sds/configs/experiments.json)
 RIM_PX = 3.0  # band inside the silhouette used for the z-offset
 F_MIN = 0.05  # smallest oracle factor (clipping)
@@ -298,7 +299,7 @@ def _file_sha(path):
 def get_basis(shape, hsname, methods, settings=None):
     """{method: (D, handle vertex ids)} for a handle set under the current
     solver settings, from landmark_cli --basis (cpp_bridge.basis), cached in
-    sds/targets/<shape>/basis/<set>/basis_<method>.npz. A cached matrix is
+    targets/<shape>/basis/<set>/basis_<method>.npz. A cached matrix is
     used only if its handles, settings, scene and CLI build all match."""
     settings = settings or solver_settings()
     scene_path, hpath, bdir = paths(shape, hsname)
@@ -343,10 +344,12 @@ def run_matches(run_rec, v, settings):
     is comparable only if it used the evaluation's solver settings."""
     if run_rec["handles"] != [int(x) for x in v]:
         return False, None
-    want = settings["radius_px"]
-    got = run_rec["radius_px"]
-    if want is not None and (got is None or abs(float(got) - want) > 1e-6):
-        return True, f"radius_px {got} != {want}"
+    if settings["radius_px"] is not None:  # radius fixed in canvas pixels
+        want, got, name = settings["radius_px"], run_rec["radius_px"], "radius_px"
+    else:  # radius in mean edge lengths
+        want, got, name = settings["radius"], run_rec["radius_edges"], "radius_edges"
+    if got is None or abs(float(got) - want) > 1e-6:
+        return True, f"{name} {got} != {want}"
     if (run_rec["weight"] or None) != (settings["weight"] or None):
         return True, f"weight {run_rec['weight']} != {settings['weight']}"
     return True, None
@@ -370,7 +373,7 @@ def solve_heights(scene_path, hs, factors, methods, settings=None):
 
 def paths(shape, handle_set):
     """scene, handle file and basis cache folder of a handle set, named by its
-    path in the shape folder without .json (e.g. handles_k8, oracle/opt_P2_k8)."""
+    path in the shape folder without .json (e.g. handles/fps_k8, handles/opt_P2_k8)."""
     d = os.path.join(TARGETS, shape)
     return (os.path.join(d, "scene.json"), os.path.join(d, f"{handle_set}.json"),
             os.path.join(d, "basis", handle_set.replace("/", "__")))
@@ -586,7 +589,7 @@ def main():
     for name in ("oracle", "evaluate", "selftest"):
         p = sub.add_parser(name)
         p.add_argument("--shape", required=True)
-        p.add_argument("--handles", nargs="+", required=True, help="handle set names, e.g. handles_k8 oracle/opt_P2_k8")
+        p.add_argument("--handles", nargs="+", required=True, help="handle set names, e.g. handles/fps_k8 handles/opt_P2_k8")
         p.add_argument("--methods", nargs="+", default=list(METHODS))
     o = sub.choices["oracle"]
     o.add_argument("--gn", type=int, default=0, help="Gauss-Newton steps in h")

@@ -12,7 +12,7 @@ A's run config (common.solver_settings()).
 --check also solves random factors directly and compares with u0 + D r.
 
 Usage:
-  python scripts/probe_basis.py --shape killer_whale --handles handles_k4 --check
+  python scripts/probe_basis.py --shape killer_whale --handles handles/fps_k4 --check
 """
 import argparse
 import sys
@@ -55,7 +55,7 @@ def probe(scene_path, hs, methods, settings):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--shape", required=True)
-    ap.add_argument("--handles", required=True, help="handle set name, e.g. handles_k4")
+    ap.add_argument("--handles", required=True, help="handle set name, e.g. handles/fps_k4")
     ap.add_argument("--methods", nargs="+", default=list(METHODS))
     ap.add_argument("--check", action="store_true", help="also verify on random factors")
     args = ap.parse_args()

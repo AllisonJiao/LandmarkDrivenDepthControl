@@ -12,7 +12,7 @@ with g_v the response to a LONE handle at v. Placement = subset selection.
           >= margin from the outline, ~grid px apart, plus the FPS handles);
           back-sheet patterns follow by the front/back mirror map (the
           sheets are mirror copies; check_basis.py verifies D's symmetry).
-          -> sds/targets/<shape>/basis/_candidates.npz (stamped with the
+          -> targets/<shape>/basis/_candidates.npz (stamped with the
           solver settings; select/test refuse a stale file)
   test    (1) span check: each FPS set's probed D lies in span{g_v} of its
           handles; (2) synthetic GT from an FPS set with random factors:
@@ -20,8 +20,8 @@ with g_v the response to a LONE handle at v. Placement = subset selection.
   select  greedy forward selection (orthogonal matching pursuit) of mirrored
           front/back PAIRS per method, minimizing the M-weighted u-residual
           over valid vertices (unbounded); writes nested sets
-          sds/targets/<shape>/oracle/opt_<method>_k<k>.json (k per sheet; the oracle/
-          folder keeps them away from the SDS experiment runner).
+          targets/<shape>/handles/opt_<method>_k<k>.json (k per sheet; not named
+          in sds/configs/experiments.json, so never run with SDS).
           Evaluate them with probe_basis.py + sds/evaluate.py like FPS sets.
 
 Usage:
@@ -90,10 +90,10 @@ def probe_one(scene_path, fp, v, methods, settings):
 
 
 def fps_sets(shape):
-    """FPS sets sds/targets/<shape>/handles_k<k>.json (not handles_manual)."""
+    """FPS sets targets/<shape>/handles/fps_k<k>.json (not copies like fps_k4_mod)."""
     import re
-    return sorted((p for p in (TARGETS / shape).glob("handles_k*.json")
-                   if re.fullmatch(r"handles_k\d+", p.stem)), key=lambda p: int(p.stem[9:]))
+    return sorted((p for p in (TARGETS / shape / "handles").glob("fps_k*.json")
+                   if re.fullmatch(r"fps_k\d+", p.stem)), key=lambda p: int(p.stem[5:]))
 
 
 def fps_front_handles(shape, scene):
@@ -194,7 +194,7 @@ def write_set(shape, scene, cand, perm, chosen, k, name):
     back = [int(perm[v]) for v in front]
     hs = HandleSet(handles=[Handle(vertex=v, depth=1.0) for v in front + back],
                    depth_unit="factor", mesh=mesh_fingerprint(scene))
-    path = TARGETS / shape / "oracle" / f"{name}.json"
+    path = TARGETS / shape / "handles" / f"{name}.json"
     path.parent.mkdir(parents=True, exist_ok=True)
     save_handles(hs, str(path))
     return path
@@ -222,7 +222,7 @@ def cmd_test(args):
     print("(1) span check: --basis D of each FPS set vs span of its lone-handle patterns")
     for p in fps_sets(args.shape):
         v = resolve_vertices(scene, load_handles(p))
-        bases = E.get_basis(args.shape, p.stem, list(METHODS))
+        bases = E.get_basis(args.shape, f"handles/{p.stem}", list(METHODS))
         k = len(v) // 2
         worst = {}
         for m in METHODS:
@@ -234,7 +234,7 @@ def cmd_test(args):
         print(f"  {p.stem}: max relative residual " + ", ".join(f"{m} {e:.1e}" for m, e in worst.items()))
 
     print("(2) synthetic GT: FPS k=4 handles, random factors in [0.7, 1.4], exact u (no raster)")
-    hs = load_handles(TARGETS / args.shape / "handles_k4.json")
+    hs = load_handles(TARGETS / args.shape / "handles" / "fps_k4.json")
     v = resolve_vertices(scene, hs)
     f = np.random.default_rng(1).uniform(0.7, 1.4, len(v))
     h_true = E.solve_heights(scene_path, hs, f, list(METHODS), solver_settings())

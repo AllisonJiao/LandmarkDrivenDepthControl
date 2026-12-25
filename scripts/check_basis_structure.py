@@ -13,7 +13,7 @@ sds/check_basis.py checks D against the solver instead. For each method:
   reach              max |column| farther than 1.5 R_px from its handle
                      (0 = local in height; P-methods change heights globally)
 
-Usage: python scripts/check_basis_structure.py --shape killer_whale --handles handles_k4
+Usage: python scripts/check_basis_structure.py --shape killer_whale --handles handles/fps_k4
 """
 import argparse
 import sys
@@ -31,7 +31,7 @@ import evaluate as E  # noqa: E402
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--shape", required=True)
-    ap.add_argument("--handles", required=True, help="handle set name, e.g. handles_k4")
+    ap.add_argument("--handles", required=True, help="handle set name, e.g. handles/fps_k4")
     args = ap.parse_args()
 
     settings = solver_settings()

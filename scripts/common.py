@@ -41,13 +41,15 @@ def heatmap_cmap():
 
 # --- final project (B): targets and the solver settings of the SDS runs ------------
 
-# Ground-truth targets, one folder per shape, in Part A's layout (A6 reads
-# <TARGETS>/<shape>/scene.json and the handle files named in
-# sds/configs/experiments.json): handles_k<k>.json (FPS), handles_manual.json,
-# oracle/opt_<method>_k<k>.json (greedy oracle-optimal; never used for SDS).
-TARGETS = ROOT / "sds" / "targets"
-# Part A's settings for every SDS run (A5 tunes and freezes them). B's
-# evaluation reads the G2/P2 radius and the weight from here, so the oracle
+# Ground-truth targets, one folder per shape, in the layout Part A's runner
+# reads (sds/configs/experiments.json: targets_dir "targets", handle sets
+# handles/fps_k<k>.json): handles/fps_k<k>.json (FPS), handles/manual.json,
+# handles/opt_<method>_k<k>.json (greedy oracle-optimal; not in the
+# experiment file, so never run with SDS).
+TARGETS = ROOT / "targets"
+# Part A's settings for every SDS run (A5 tunes and freezes them; currently
+# radius 4 mean edge lengths). B's evaluation reads the G2/P2 radius and the
+# weight from here, so the oracle
 # and the metrics always use the same solver as the runs.
 RUN_CONFIG = ROOT / "sds" / "configs" / "default_handles.json"
 

@@ -1,8 +1,8 @@
 """B2: ground-truth targets for a shape: the template to trace in the app and
 the front/back depth maps to evaluate against.
 
-Input:  sds/targets/<shape>/mesh.obj   (from scripts/screen_shapes.py)
-Output: sds/targets/<shape>/
+Input:  targets/<shape>/mesh.obj   (from scripts/screen_shapes.py)
+Output: targets/<shape>/
   template.png      1000 x 800 grey render (white background, dark outline);
                     import it in the app with "Import template image..." --
                     at exactly the canvas size the app neither scales nor
@@ -40,7 +40,7 @@ import trimesh
 from PIL import Image
 
 W, H = 1000, 800  # app canvas (src/main.cpp)
-ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "targets")  # sds/targets
+ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "targets")
 
 # right / up axes in the mesh's own frame; toward-viewer = right x up
 PRESETS = {
@@ -217,7 +217,7 @@ def _overview(out, shape, img, zf, zb, hits, meta):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("shape", help="folder name under targets/, or 'all' for every preset")
-    ap.add_argument("--mesh", help="default: sds/targets/<shape>/mesh.obj")
+    ap.add_argument("--mesh", help="default: targets/<shape>/mesh.obj")
     ap.add_argument("--right", help="mesh axis pointing right in the image, e.g. +x, -z")
     ap.add_argument("--up", help="mesh axis pointing up in the image, e.g. +y")
     ap.add_argument("--span", type=float, help="object size along its longer image axis, px (default: preset or 500)")
