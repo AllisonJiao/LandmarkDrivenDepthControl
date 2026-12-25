@@ -375,6 +375,9 @@ def paths(shape, handle_set):
     """scene, handle file and basis cache folder of a handle set, named by its
     path in the shape folder without .json (e.g. handles/fps_k8, handles/opt_P2_k8)."""
     d = os.path.join(TARGETS, shape)
+    if not os.path.exists(os.path.join(d, f"{handle_set}.json")) and \
+            os.path.exists(os.path.join(d, "handles", f"{handle_set}.json")):
+        handle_set = f"handles/{handle_set}"  # A's experiment-file names (fps_k8)
     return (os.path.join(d, "scene.json"), os.path.join(d, f"{handle_set}.json"),
             os.path.join(d, "basis", handle_set.replace("/", "__")))
 
