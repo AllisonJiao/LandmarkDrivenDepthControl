@@ -5,6 +5,6 @@ build/
 scripts/data/
 scripts/out/
 __pycache__/
-out/
 # ground-truth meshes (third-party licences: never commit)
 sds/targets/raw/
+out/

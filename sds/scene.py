@@ -34,8 +34,9 @@ class Scene:
             d = json.load(f)
 
         # a scene exported after a failed solve has zero fields that look
-        # like a valid "nothing changed" run
-        self.ok = bool(d.get("ok", True))
+        # like a valid "nothing changed" run. Without landmarks nothing was
+        # solved: app builds before e456061 still wrote ok = false then.
+        self.ok = bool(d.get("ok", True)) or not d.get("landmarks")
         if not self.ok and not allow_failed:
             raise ValueError(f"{path}: exported after a failed landmark solve "
                              "(pass allow_failed=True to load it anyway)")

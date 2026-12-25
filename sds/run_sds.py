@@ -66,13 +66,21 @@ EVAL_VIEWS = [(az, el) for az in range(-150, 181, 30) for el in (0, 20)]
 EVAL_T = (0.2, 0.4, 0.6)
 
 
-def view_name(azimuth):
+def view_name(azimuth, drawing_view="front", facing="right"):
+    """The object's view seen from `azimuth` (orbit_camera: 0 looks at the
+    drawing, +90 from the canvas's +x side). drawing_view says what the drawing
+    itself shows: "front" (a face-on drawing, e.g. a cloud or a teddy-bear
+    head) or "side" (a profile, e.g. an animal traced from the side; `facing`
+    is where its head points on the canvas)."""
     a = (azimuth + 180) % 360 - 180
-    if abs(a) <= 45:
-        return "front"
-    if abs(a) >= 135:
-        return "back"
-    return "side"
+    if drawing_view == "front":
+        if abs(a) <= 45:
+            return "front"
+        return "back" if abs(a) >= 135 else "side"
+    if abs(a) <= 45 or abs(a) >= 135:
+        return "side"
+    # the camera at a > 0 sits on the canvas's +x side, facing the end the +x points to
+    return "front" if (a > 0) == (facing == "right") else "back"
 
 
 def sample_view(rng, front_weight):
@@ -148,8 +156,8 @@ def fixed_sds_loss(guidance, embeddings, xy, Fc, h, args):
             img = render(mesh_vertices(xy, h), Fc, mvp, eye, args.res, args.res)
             for j, t in enumerate(EVAL_T):
                 torch.manual_seed(1000 + 10 * i + j)
-                losses.append(guidance.loss(img, embeddings[view_name(az)], args.cfg,
-                                            (t, t)).item())
+                view = view_name(az, args.drawing_view, args.facing)
+                losses.append(guidance.loss(img, embeddings[view], args.cfg, (t, t)).item())
     return np.array(losses)
 
 
@@ -278,7 +286,13 @@ def parse_args():
     ap.add_argument("--model", default="stable-diffusion-v1-5/stable-diffusion-v1-5")
     ap.add_argument("--res", type=int, default=512)
     ap.add_argument("--distance", type=float, default=3.2)
-    ap.add_argument("--front-weight", type=float, default=0.5)
+    ap.add_argument("--front-weight", type=float, default=0.5,
+                    help="share of views sampled near azimuth 0 (the drawing's view)")
+    ap.add_argument("--drawing-view", choices=["front", "side"], default="front",
+                    help="what the drawing shows: the object face-on, or its profile "
+                         "(then azimuth 0 is the 'side view' in the prompts)")
+    ap.add_argument("--facing", choices=["left", "right"], default="right",
+                    help="side drawings: where the object's head points on the canvas")
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--out", default="runs/latest")
     ap.add_argument("--render-only", action="store_true",
@@ -395,7 +409,8 @@ def main():
             light = jitter_light(key_light(eye), args.light_jitter, rng)
             img = render(mesh_vertices(xy, model.heights()), Fc, mvp, eye, args.res, args.res,
                          light_dir=light)
-            sds = guidance.loss(img, embeddings[view_name(azimuth)], args.cfg, (0.02, t_max))
+            view = view_name(azimuth, args.drawing_view, args.facing)
+            sds = guidance.loss(img, embeddings[view], args.cfg, (0.02, t_max))
             (sds / args.views_per_step).backward()
             sds_mean += sds.item() / args.views_per_step
         reg = model.regularizer()

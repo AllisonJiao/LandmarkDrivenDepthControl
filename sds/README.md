@@ -60,9 +60,19 @@ Without the app, `make_test_scene.py` writes a synthetic inflated ellipse in the
 ## Experiments
 
 `run_experiments.py` runs the matrix of `final_task_division.md` §9 from
-`configs/experiments.json`: every shape (`targets/<shape>/scene.json`, with its prompt in the
-file's `prompts`) × handle set (`targets/<shape>/handles_<set>.json`) × method × seed, each run
-with the settings of `configs/default_handles.json` (A5 freezes them there).
+`configs/experiments.json`: every shape (`targets/<shape>/scene.json` at the repository root,
+with its prompt in the file's `prompts`) × handle set (`targets/<shape>/handles/fps_k8.json`
+etc., from B4) × method × seed, each run with the settings of `configs/default_handles.json`
+(A5 freezes them there) plus the shape's own `shape_settings`. The G2/P2 radius is 4 mean edge
+lengths, as in `evaluate.py`; the bases go to `targets/<shape>/basis/<set>/`, where
+`evaluate.py` reads them, so SDS and the oracle use the same D. Then
+`python sds/evaluate.py evaluate --shape killer_whale --handles fps_k8 --runs sds/runs/killer_whale`
+(newton-env: needs `trimesh` and the depth maps from `python sds/targets.py killer_whale`).
+
+**Side drawings.** An animal traced from the side has its profile at azimuth 0: set
+`"drawing_view": "side"` and `"facing": "left"|"right"` (where its head points on the canvas)
+in `shape_settings`, and the prompts say "side view" for the drawing's view and "front"/"back"
+for the head and tail ends (`run_sds.py --drawing-view side --facing right`).
 ```bash
 ../../tools/sdsenv/Scripts/python run_experiments.py --dry-run      # list every run and its status
 ../../tools/sdsenv/Scripts/python run_experiments.py                # run what isn't done
@@ -81,6 +91,8 @@ with the settings of `configs/default_handles.json` (A5 freezes them there).
   so give them their own `--runs-dir`). A handle set can also be `{"per_sheet": k}` in the
   experiment file: k handles per sheet placed by farthest-point sampling, for testing before
   B4's handle files exist.
+- Runs load Stable Diffusion from the local cache with `HF_HUB_OFFLINE=1`, so a dropped
+  connection can't fail one (a check online did once); `--online` for the first download.
 - About 100 s per run (400 steps, 3 views): the 160 runs of §9 take ~4.5 h. Keep the PC from
   sleeping; a sleeping PC pauses the run, which then continues.
 
