@@ -153,7 +153,8 @@ def fixed_sds_loss(guidance, embeddings, xy, Fc, h, args):
     with torch.random.fork_rng(devices=[torch.cuda.current_device()]):
         for i, (az, el) in enumerate(EVAL_VIEWS):
             mvp, eye = orbit_camera(az, el, args.distance)
-            img = render(mesh_vertices(xy, h), Fc, mvp, eye, args.res, args.res)
+            img = render(mesh_vertices(xy, h), Fc, mvp, eye, args.res, args.res,
+                         edge_width=args.edge_width)
             for j, t in enumerate(EVAL_T):
                 torch.manual_seed(1000 + 10 * i + j)
                 view = view_name(az, args.drawing_view, args.facing)
@@ -286,6 +287,10 @@ def parse_args():
     ap.add_argument("--model", default="stable-diffusion-v1-5/stable-diffusion-v1-5")
     ap.add_argument("--res", type=int, default=512)
     ap.add_argument("--distance", type=float, default=3.2)
+    ap.add_argument("--edge-width", type=float, default=1.0,
+                    help="half-width in pixels of the renderer's soft silhouette edge; 0 gives "
+                         "hard edges, which pass no gradient through the silhouette and "
+                         "push shapes fatter (check_renderer.py)")
     ap.add_argument("--front-weight", type=float, default=0.5,
                     help="share of views sampled near azimuth 0 (the drawing's view)")
     ap.add_argument("--drawing-view", choices=["front", "side"], default="front",
@@ -408,7 +413,7 @@ def main():
             mvp, eye = orbit_camera(azimuth, elevation, args.distance)
             light = jitter_light(key_light(eye), args.light_jitter, rng)
             img = render(mesh_vertices(xy, model.heights()), Fc, mvp, eye, args.res, args.res,
-                         light_dir=light)
+                         light_dir=light, edge_width=args.edge_width)
             view = view_name(azimuth, args.drawing_view, args.facing)
             sds = guidance.loss(img, embeddings[view], args.cfg, (0.02, t_max))
             (sds / args.views_per_step).backward()

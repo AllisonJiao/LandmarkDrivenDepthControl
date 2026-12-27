@@ -14,5 +14,6 @@
  "radius": 4,
  "res": 512,
  "distance": 3.2,
+ "edge_width": 1,
  "front_weight": 0.5
 }
