@@ -1,0 +1,138 @@
+{
+ "version": 1,
+ "depth_unit": "factor",
+ "handles": [
+  {
+   "vertex": 4048,
+   "depth": 1.0
+  },
+  {
+   "vertex": 4227,
+   "depth": 1.0
+  },
+  {
+   "vertex": 3729,
+   "depth": 1.0
+  },
+  {
+   "vertex": 3857,
+   "depth": 1.0
+  },
+  {
+   "vertex": 3562,
+   "depth": 1.0
+  },
+  {
+   "vertex": 3603,
+   "depth": 1.0
+  },
+  {
+   "vertex": 3511,
+   "depth": 1.0
+  },
+  {
+   "vertex": 3677,
+   "depth": 1.0
+  },
+  {
+   "vertex": 3825,
+   "depth": 1.0
+  },
+  {
+   "vertex": 3995,
+   "depth": 1.0
+  },
+  {
+   "vertex": 3935,
+   "depth": 1.0
+  },
+  {
+   "vertex": 4037,
+   "depth": 1.0
+  },
+  {
+   "vertex": 3546,
+   "depth": 1.0
+  },
+  {
+   "vertex": 3711,
+   "depth": 1.0
+  },
+  {
+   "vertex": 3579,
+   "depth": 1.0
+  },
+  {
+   "vertex": 4120,
+   "depth": 1.0
+  },
+  {
+   "vertex": 2326,
+   "depth": 1.0
+  },
+  {
+   "vertex": 2505,
+   "depth": 1.0
+  },
+  {
+   "vertex": 2007,
+   "depth": 1.0
+  },
+  {
+   "vertex": 2135,
+   "depth": 1.0
+  },
+  {
+   "vertex": 1840,
+   "depth": 1.0
+  },
+  {
+   "vertex": 1881,
+   "depth": 1.0
+  },
+  {
+   "vertex": 1789,
+   "depth": 1.0
+  },
+  {
+   "vertex": 1955,
+   "depth": 1.0
+  },
+  {
+   "vertex": 2103,
+   "depth": 1.0
+  },
+  {
+   "vertex": 2273,
+   "depth": 1.0
+  },
+  {
+   "vertex": 2213,
+   "depth": 1.0
+  },
+  {
+   "vertex": 2315,
+   "depth": 1.0
+  },
+  {
+   "vertex": 1824,
+   "depth": 1.0
+  },
+  {
+   "vertex": 1989,
+   "depth": 1.0
+  },
+  {
+   "vertex": 1857,
+   "depth": 1.0
+  },
+  {
+   "vertex": 2398,
+   "depth": 1.0
+  }
+ ],
+ "mesh": {
+  "n": 4338,
+  "faces_sha1": "eec2c93fce029e694b25d3082802d9ab5c128bf0"
+ }
+}
