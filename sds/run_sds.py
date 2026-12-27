@@ -153,7 +153,8 @@ def fixed_sds_loss(guidance, embeddings, xy, Fc, h, args):
     with torch.random.fork_rng(devices=[torch.cuda.current_device()]):
         for i, (az, el) in enumerate(EVAL_VIEWS):
             mvp, eye = orbit_camera(az, el, args.distance)
-            img = render(mesh_vertices(xy, h), Fc, mvp, eye, args.res, args.res)
+            img = render(mesh_vertices(xy, h), Fc, mvp, eye, args.res, args.res,
+                         edge_width=args.edge_width)
             for j, t in enumerate(EVAL_T):
                 torch.manual_seed(1000 + 10 * i + j)
                 view = view_name(az, args.drawing_view, args.facing)
@@ -210,7 +211,8 @@ def build_handle_model(args, scene, device):
             vertices, _, _ = handles_from_file(args.handles, scene)
             if not np.array_equal(vertices, basis.vertices):
                 raise SystemExit(f"{args.handles} isn't the handle set of {args.basis}")
-        return HandleModel(scene, basis, device=device), args.handles
+        return HandleModel(scene, basis, device=device,
+                           shared_scale=args.shared_scale), args.handles
 
     basis_dir = os.path.join(args.out, "basis")
     os.makedirs(basis_dir, exist_ok=True)
@@ -230,7 +232,8 @@ def build_handle_model(args, scene, device):
                          "the app before exporting, or pass --handles or --handles-per-sheet")
     paths = compute_basis(scene_path, (args.method,), args.radius, args.weight, basis_dir,
                           radius_px=args.radius_px)
-    return HandleModel(scene, load_basis(paths[args.method][0]), device=device), source
+    return HandleModel(scene, load_basis(paths[args.method][0]), device=device,
+                       shared_scale=args.shared_scale), source
 
 
 def parse_args():
@@ -273,6 +276,10 @@ def parse_args():
                     help="tilt the key light by up to this many degrees at random")
     ap.add_argument("--average-last", type=int, default=100,
                     help="handles: report the factors averaged over the last N steps (0: last)")
+    ap.add_argument("--shared-scale", action="store_true",
+                    help="handles: also optimize one log-factor shared by every free "
+                         "handle (overall thickness); the per-handle ones are then "
+                         "corrections on top. Same shapes and prior, other coordinates")
     ap.add_argument("--lr", type=float, default=1e-2)
     ap.add_argument("--lr-decay", type=float, default=None,
                     help="cosine decay of the learning rate to this fraction of --lr over "
@@ -286,6 +293,10 @@ def parse_args():
     ap.add_argument("--model", default="stable-diffusion-v1-5/stable-diffusion-v1-5")
     ap.add_argument("--res", type=int, default=512)
     ap.add_argument("--distance", type=float, default=3.2)
+    ap.add_argument("--edge-width", type=float, default=1.0,
+                    help="half-width in pixels of the renderer's soft silhouette edge; 0 gives "
+                         "hard edges, which pass no gradient through the silhouette and "
+                         "push shapes fatter (check_renderer.py)")
     ap.add_argument("--front-weight", type=float, default=0.5,
                     help="share of views sampled near azimuth 0 (the drawing's view)")
     ap.add_argument("--drawing-view", choices=["front", "side"], default="front",
@@ -370,7 +381,11 @@ def main():
     model.project_landmarks()
     xy = torch.tensor(scene.V[:, :2], dtype=torch.float32, device=device)
     Fc = torch.tensor(scene.F, dtype=torch.long, device=device)
-    print(f"{scene.n} vertices, {len(scene.F)} faces, {what}, params={model.theta.numel()}")
+    shared = getattr(model, "shared", None)
+    if args.shared_scale and shared is None:
+        raise SystemExit("--shared-scale needs --param handles")
+    print(f"{scene.n} vertices, {len(scene.F)} faces, {what}, params={model.theta.numel()}"
+          + (" + 1 shared" if shared is not None else ""))
 
     save_views(os.path.join(args.out, "views_0000.png"), xy, model.heights().detach(),
                Fc, args.distance)
@@ -385,7 +400,8 @@ def main():
     embeddings = {v: guidance.encode_text(p, args.negative) for v, p in prompts.items()}
     print("prompts: " + " | ".join(prompts.values()))
 
-    opt = torch.optim.Adam([model.theta], lr=args.lr)
+    opt = torch.optim.Adam([model.theta] if shared is None else model.free_parameters(),
+                           lr=args.lr)
     schedule = torch.optim.lr_scheduler.LambdaLR(  # cosine from 1 to lr_decay
         opt, lambda i: args.lr_decay + (1 - args.lr_decay) * 0.5 * (1 + math.cos(math.pi * i / args.iters)))
     eval_start = (None if args.skip_eval else
@@ -394,7 +410,7 @@ def main():
     writer = csv.writer(log)
     writer.writerow(["iter", "t_max", "sds", "reg", "landmark_err", "f_min", "f_max", "ms"])
     has_factors = hasattr(model, "factors")
-    losses, history = [], []
+    losses, history, shared_history = [], [], []
 
     for it in range(1, args.iters + 1):
         start = time.perf_counter()
@@ -408,7 +424,7 @@ def main():
             mvp, eye = orbit_camera(azimuth, elevation, args.distance)
             light = jitter_light(key_light(eye), args.light_jitter, rng)
             img = render(mesh_vertices(xy, model.heights()), Fc, mvp, eye, args.res, args.res,
-                         light_dir=light)
+                         light_dir=light, edge_width=args.edge_width)
             view = view_name(azimuth, args.drawing_view, args.facing)
             sds = guidance.loss(img, embeddings[view], args.cfg, (0.02, t_max))
             (sds / args.views_per_step).backward()
@@ -419,8 +435,10 @@ def main():
         schedule.step()
         model.project_landmarks()
         losses.append(sds_mean)
-        if has_factors:
-            history.append(model.theta.detach().cpu().numpy().copy())
+        if has_factors:  # the handles' whole log-factors, shared part included
+            history.append(model.log_factors().detach().cpu().numpy().copy())
+            if shared is not None:
+                shared_history.append(float(shared))
 
         ms = (time.perf_counter() - start) * 1000
         f_min = f_max = ""
@@ -436,7 +454,7 @@ def main():
             print(f"iter {it}: sds {sds_mean:.2f}, reg {reg.item():.4f}, {ms:.0f} ms/it")
     log.close()
 
-    factors = factors_last = spread = None
+    factors = factors_last = spread = shared_final = None
     n_avg = 0
     if has_factors:
         factors_last = model.factors().detach().cpu().numpy().tolist()
@@ -447,8 +465,13 @@ def main():
             # spread: the largest std of a log-factor over the averaged steps
             # (0.05 = factors still moving by about 5%)
             spread = float(last.std(axis=0).max())
-            with torch.no_grad():
-                model.theta.copy_(torch.as_tensor(last.mean(axis=0), device=device))
+            model.set_log_factors(last.mean(axis=0))
+        else:
+            model.set_log_factors(model.log_factors().detach())
+        if shared is not None and shared_history:  # how much of the change it carried
+            np.save(os.path.join(args.out, "shared_history.npy"), np.array(shared_history))
+            shared_final = float(np.mean(shared_history[-n_avg:] if n_avg > 0
+                                         else shared_history[-1:]))
         factors = model.factors().detach().cpu().numpy().tolist()
 
     h = model.heights().detach()
@@ -490,6 +513,7 @@ def main():
         "handles": basis and basis.vertices.tolist(),
         "anchors": basis and basis.anchors.tolist(),
         "average_last": n_avg, "factors_last": factors_last, "factor_spread": spread,
+        "shared_scale": bool(args.shared_scale), "shared_log_factor": shared_final,
         "scene": args.scene, "scene_sha256": scene_hash, "git_dirty": dirty,
         "started": started, "seconds": round(time.perf_counter() - t0, 1),
         "args": vars(args)})

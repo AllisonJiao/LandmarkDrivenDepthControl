@@ -134,7 +134,7 @@ def scene_with_handles(scene_path, vertices, out_path, factors=None, anchors=Non
 
 
 class HandleModel(torch.nn.Module):
-    def __init__(self, scene, basis, tau_rel=1e-4, device="cuda"):
+    def __init__(self, scene, basis, tau_rel=1e-4, device="cuda", shared_scale=False):
         super().__init__()
         if basis.D.shape[0] != scene.n:
             raise ValueError(f"basis has {basis.D.shape[0]} rows, scene has {scene.n} vertices")
@@ -157,11 +157,33 @@ class HandleModel(torch.nn.Module):
         self.register_buffer("M", t(scene.M))
         self.theta = torch.nn.Parameter(t(np.log(basis.factors[free])))
         self.register_buffer("theta0", self.theta.detach().clone())  # the prior's mean
+        # shared_scale: one more log-factor g, added to every free handle's.
+        # The shapes and the prior are the same functions of the factors; only
+        # the coordinates change. dL/dg is the sum of the handles' gradients, so
+        # a change every handle agrees on (overall thicker or thinner) gets the
+        # whole image's signal where each theta_k gets about 1/k of it.
+        self.shared = torch.nn.Parameter(torch.zeros(())) if shared_scale else None
         self.to(device)
+
+    def log_factors(self):
+        """Log-factors of the free handles (theta, plus the shared part if any)."""
+        return self.theta if self.shared is None else self.theta + self.shared
+
+    def free_parameters(self):
+        return [self.theta] if self.shared is None else [self.theta, self.shared]
+
+    def set_log_factors(self, values):
+        """Set the free handles' log-factors; the shared part goes back to 0, so
+        theta alone holds them (what theta.npy and factors.json store)."""
+        with torch.no_grad():
+            self.theta.copy_(torch.as_tensor(values, dtype=self.theta.dtype,
+                                             device=self.theta.device))
+            if self.shared is not None:
+                self.shared.zero_()
 
     def factors(self):
         f = self.f_fixed.clone()
-        f[self.free] = torch.exp(self.theta)
+        f[self.free] = torch.exp(self.log_factors())
         return f
 
     def du(self):
@@ -189,7 +211,7 @@ class HandleModel(torch.nn.Module):
         the image, and so of the SDS gradient, shrinks about as 1/k."""
         if self.theta.numel() == 0:  # every handle is an anchor
             return self.theta.sum()
-        return 0.5 * ((self.theta - self.theta0) ** 2).mean()
+        return 0.5 * ((self.log_factors() - self.theta0) ** 2).mean()
 
     def landmark_error(self):
         """Largest | |h| / |h0| - f | at the handles: 0 for the exact methods,
