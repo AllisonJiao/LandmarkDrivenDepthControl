@@ -1,5 +1,5 @@
 """Prototype: handle relocation in the loop, with renders of the REAL shape as
-the image signal (no Stable Diffusion, no regularizer).
+the image signal (no Stable Diffusion).
 
 The image loss is a stand-in for a good critic: it says whether relocation can
 work, not whether it works under SDS. Everything else follows run_sds.py: its
@@ -8,6 +8,12 @@ last 100 steps. --noise adds a random image gradient (8 px blobs) per view.
 
   fixed      the starting handles stay
   relocate   the same start; sds/relocate.py at --checkpoints
+
+--reg adds a penalty with --weight:
+  log-factor 0.5 mean (log f)^2, run_sds.py's regularizer
+  energy     0.5 r' A r, the pressure energy of the shape change (relocate.py),
+             scaled so that a uniform thickening costs the same as above
+scripts/sds_signal.py measures which --noise and --weight match real SDS runs.
 
 Both modes see the same views and noise for the same seed. The GT enters
 through the renders and the final scores only.
@@ -107,6 +113,7 @@ def optimize(p, S, relocate, seed, noise, args):
     theta = torch.zeros(2 * len(S), device=DEV, requires_grad=True)
     opt = torch.optim.Adam([theta], lr=LR)
     D, u0h = T(rel.response(S)), p.u0[rel.vertices(S)]
+    A = T(rel.energy_matrix(S))
     acc, log, last = np.zeros(p.scene.n), [], []
     for it in range(1, STEPS + 1):
         for g in opt.param_groups:
@@ -122,6 +129,11 @@ def optimize(p, S, relocate, seed, noise, args):
                                                     size=RES, mode="bilinear")[0, 0]
                 l = l + noise * (im * z).sum()
             loss = loss + l / VIEWS
+        if args.reg == "log-factor":
+            loss = loss + args.weight * 0.5 * (theta ** 2).mean()
+        elif args.reg == "energy":  # through r, not du: du.grad stays the image's
+            r = (torch.exp(2 * theta) - 1) * u0h
+            loss = loss + args.weight * 0.5 * (r @ A @ r)
         loss.backward()
         opt.step()
         if relocate:
@@ -137,6 +149,7 @@ def optimize(p, S, relocate, seed, noise, args):
                         theta.copy_(T(th))
                     opt = torch.optim.Adam([theta], lr=LR)
                     D, u0h, acc = T(rel.response(S)), p.u0[rel.vertices(S)], np.zeros(p.scene.n)
+                    A = T(rel.energy_matrix(S))
         if it > STEPS - AVERAGE_LAST:
             last.append(theta.detach().cpu().numpy().astype(float))
     return S, np.mean(last, 0), log
@@ -152,15 +165,15 @@ def cmd_run(args):
             for mode in args.modes:
                 t0 = time.time()
                 S, th, log = optimize(p, S0, mode == "relocate", seed, args.noise, args)
-                rec = dict(shape=args.shape, start=start, mode=mode, seed=seed, noise=args.noise, step=args.step,
+                rec = dict(shape=args.shape, start=start, mode=mode, seed=seed, noise=args.noise, reg=args.reg, weight=args.weight, step=args.step,
                            min_gain=args.min_gain, refit_to=args.refit_to, checkpoints=args.checkpoints, error=p.error_du(p.rel.du(S, th)),
                            error_cpp=p.error_cpp(S, th), oracle_start=p.oracle(S0), oracle_end=p.oracle(S),
                            relocations=log, handles=p.rel.vertices(S).tolist(), factors=np.exp(th).tolist(),
                            seconds=round(time.time() - t0, 1))
                 with open(args.out, "a", encoding="utf-8") as f:
                     f.write(json.dumps(rec) + "\n")
-                print(f"{args.shape:12s} {start:7s} noise {args.noise:g} seed {seed} {mode:8s} step {args.step:g} "
-                      f"gain {args.min_gain:g}: {rec['error']:5.2f} px (C++ {rec['error_cpp']:5.2f}) | oracle "
+                print(f"{args.shape:12s} {start:7s} noise {args.noise:g} seed {seed} {mode:8s} "
+                      f"{args.reg} {args.weight:g}: {rec['error']:5.2f} px (C++ {rec['error_cpp']:5.2f}) | oracle "
                       f"{rec['oracle_start']:5.2f} -> {rec['oracle_end']:5.2f} | moves "
                       f"{[x['moves'] for x in log]} {rec['seconds']:.0f}s", flush=True)
 
@@ -182,6 +195,21 @@ def cmd_test(args):
     th = np.random.default_rng(0).uniform(-0.3, 0.3, 2 * len(S))
     d = np.abs(rel.refit(S, rel.split(rel.du(S, th))) - th).max()
     check("refit keeps an unmoved shape", d < 1e-8, f"log-factors differ by {d:.1e}")
+
+    # the energy is the shape's: P3's own dp' M dp, and the same after adding
+    # handles that sit exactly on the surface (the log-factor penalty is not)
+    du, F, L, M = rel.du(S, th), rel.F, s.L[rel.F][:, rel.F], s.M[rel.F]
+    target = lambda S, t: (np.exp(2 * t) - 1) * s.u0[rel.vertices(S)]  # noqa: E731
+    e = lambda S, t: float(target(S, t) @ rel.energy_matrix(S) @ target(S, t))  # noqa: E731
+    p0 = np.median((L @ s.u0[F]) / M)
+    direct = sum(float(((L @ y) ** 2 / M).sum()) for y in rel.split(du).T) / (8 * p0 ** 2 * M.sum())
+    more = S + [v for v in p.start("ee_k8") if v not in S]
+    th2 = rel.refit(more, rel.split(du))
+    check("energy penalty", abs(e(S, th) / direct - 1) < 1e-6 and abs(e(more, th2) / direct - 1) < 1e-6,
+          f"{e(S, th):.5f}, from the pressure {direct:.5f}, same shape with {len(more)} handles {e(more, th2):.5f} "
+          f"(log-factor penalty {np.mean(th ** 2):.5f} -> {np.mean(th2 ** 2):.5f})")
+    t11 = np.full(2 * len(S), np.log(1.1))
+    print(f"  info every factor 1.1: energy {e(S, t11):.5f}, log-factor {np.log(1.1) ** 2:.5f}")
 
     # a target made by other handles: the search must be able to reach it better
     hidden = p.start("ee_k4")
@@ -258,6 +286,8 @@ def main():
     r.add_argument("--modes", nargs="+", default=["fixed", "relocate"], choices=["fixed", "relocate"])
     r.add_argument("--seeds", type=int, nargs="+", default=[0])
     r.add_argument("--noise", type=float, default=0.0)
+    r.add_argument("--reg", choices=["none", "log-factor", "energy"], default="none")
+    r.add_argument("--weight", type=float, default=0.0, help="of --reg")
     r.add_argument("--step", type=float, default=0.1, help="target RMS height change, fraction of the default's")
     r.add_argument("--min-gain", type=float, default=0.01, help="least gain of a move, fraction of the step")
     r.add_argument("--refit-to", choices=["current", "target"], default="current", help="what new factors reproduce")

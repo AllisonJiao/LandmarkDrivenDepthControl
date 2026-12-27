@@ -55,6 +55,17 @@ class Relocator:
         D[self.F, :k], D[self.B, k:] = Dk, Dk
         return D
 
+    def energy_matrix(self, S):
+        """A (2k x 2k) with r' A r = the pressure energy dp' M dp of P3's shape
+        for the targets r, divided by 4 times that of the constant pressure
+        behind the default shape. So 0.5 r' A r = 0.5 (log f)^2 for a uniform
+        thickening by f near 1, as in handle_model.py's regularizer, but it
+        depends on the shape only, not on which handles describe it."""
+        s, F = self.scene, self.F
+        p0 = np.median((s.L[F][:, F] @ s.u0[F]) / s.M[F])
+        A, k = np.linalg.inv(self.K[np.ix_(S, S)]) / (4 * 2 * p0 ** 2 * s.M[F].sum()), len(S)
+        return np.block([[A, np.zeros((k, k))], [np.zeros((k, k)), A]])
+
     def split(self, field):
         """A field over all vertices as (front, back) columns."""
         return np.c_[field[self.F], field[self.B]]
