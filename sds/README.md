@@ -117,6 +117,38 @@ in px, gap closed in brackets):
 - **Earlier runs are stale.** `configs/default_handles.json` now sets `edge_width`, so
   `run_experiments.py` lists runs made with hard edges as made with other settings.
 
+## Handle count, and the shared factor
+
+P3 with soft edges and the default settings, 2 seeds per shape. Mean depth error in px, with
+the mean gap closed in brackets (each count against its own oracle):
+
+| Handles per sheet | 4 | 8 | 16 | 16 with `--shared-scale` |
+|---|---|---|---|---|
+| avocado, kiwi, lime | 13.0 (+0.72) | 18.9 (+0.41) | 23.3 (+0.21) | 22.3 (+0.26) |
+| killer whale, Blub | 19.3 (+0.16) | 18.1 (+0.20) | 17.5 (+0.19) | not run |
+| oracle, all five shapes | 9.8 | 7.5 | 5.2 | 5.2 |
+
+- **More handles hurt SDS on the fruit** and make little difference on the whale and Blub,
+  while the oracle keeps improving. With more handles the overall thickness moves less: the
+  mean log-factor peaks at +0.08 to +0.18 with 4 per sheet and at +0.02 to +0.10 with 16.
+- **`run_sds.py --shared-scale`** (off by default) adds one log-factor `g` shared by every
+  free handle, so a handle's factor is `exp(theta_k + g)`. The prior stays on `theta_k + g`:
+  the shapes and the loss are the same functions of the factors, only the coordinates change.
+  `dL/dg` is the sum of the handles' gradients. At the end `g` is folded into the factors, so
+  `factors.json` and `theta.npy` are as before; `run.json` adds `shared_log_factor`, and
+  `shared_history.npy` has `g` per step.
+- **What it changed:** with 16 per sheet the mean log-factor now peaks at +0.13 to +0.28, as
+  far as with 4 per sheet. It doesn't stay: by the last step it is back within 0.03 of zero in
+  3 of the 6 runs (both lime runs and one kiwi run) and at +0.05 to +0.10 in the others. The
+  4-per-sheet runs end at +0.06 to +0.17.
+- **Result:** 22.3 px against 23.3 px without it, so it is not a fix for the handle count.
+  The two avocado seeds agree better with it (11.99 and 11.61 px, against 14.51 and 9.24).
+- **Not tested:** why the overall thickness comes back. The noise level's upper bound falls
+  from 0.98 to 0.5 over a run and the learning rate to a tenth, so the push towards a fatter
+  shape may come mostly from the early steps.
+- Runs and scores: `runs/soft_edges/<shape>/sds_p3_handles.csv` and
+  `runs/shared_scale/<shape>/sds_p3_k16_shared.csv`, made from an uncommitted tree.
+
 ## Experiments
 
 `run_experiments.py` runs the matrix of `final_task_division.md` §9 from
