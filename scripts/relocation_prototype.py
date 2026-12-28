@@ -49,8 +49,8 @@ def T(a):
 
 
 class Problem:
-    def __init__(self, shape, n_views=60):
-        self.shape, self.rel = shape, Relocator(shape)
+    def __init__(self, shape, n_views=60, method="P3"):
+        self.shape, self.rel = shape, Relocator(shape, method)
         self.scene = s = self.rel.scene
         self.t = E.Target(shape)
         self.c = E.z_offset(self.t)[0]
@@ -102,8 +102,8 @@ class Problem:
         """Error of the final handles solved by the app's C++ solver."""
         hs = HandleSet(handles=[Handle(vertex=int(v), depth=1.0) for v in self.rel.vertices(S)],
                        depth_unit="factor", mesh=mesh_fingerprint(self.scene))
-        return self.error(E.solve_heights(str(TARGETS / self.shape / "scene.json"), hs, np.exp(theta), ["P3"],
-                                          solver_settings())["P3"])
+        return self.error(E.solve_heights(str(TARGETS / self.shape / "scene.json"), hs, np.exp(theta), [self.rel.method],
+                                          solver_settings())[self.rel.method])
 
 
 def optimize(p, S, relocate, seed, noise, args):

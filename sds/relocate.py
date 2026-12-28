@@ -33,12 +33,15 @@ F_MIN = 0.05  # as evaluate.py's oracle
 
 
 class Relocator:
-    def __init__(self, shape):
+    def __init__(self, shape, method="P3"):
         self.sheet = s = FrontSheet(shape)
         self.scene, self.K, self.w, self.cand, self.F = s.scene, s.K, s.w, s.cand, s.F
         self.B = mirror_map(s.scene)[s.F]  # the back vertex under each front one
         self.sw = np.sqrt(self.w)
-        X = self.sw[:, None] * self.K[:, self.cand]
+        # C: what a handle of this method does (K for P3). K stays the smoother
+        # of step() and energy_matrix() for every method.
+        self.method, self.C = method, s.patterns(method)
+        X = self.sw[:, None] * self.C[:, self.cand]
         self.X = X / np.linalg.norm(X, axis=0)
         h0 = s.scene.h0[self.F]
         self.size = float(np.sqrt(2 * (s.scene.M[self.F] @ h0 ** 2)))  # both sheets
@@ -48,9 +51,9 @@ class Relocator:
         return np.r_[self.F[S], self.B[S]]
 
     def response(self, S):
-        """D (n x 2k), P3's response to the handles at S."""
+        """D (n x 2k), the method's response to the handles at S."""
         S, k = list(S), len(S)
-        Dk = np.linalg.solve(self.K[np.ix_(S, S)], self.K[S]).T
+        Dk = np.linalg.solve(self.C[np.ix_(S, S)].T, self.C[:, S].T).T
         D = np.zeros((self.scene.n, 2 * k))
         D[self.F, :k], D[self.B, k:] = Dk, Dk
         return D
@@ -78,7 +81,7 @@ class Relocator:
 
     def gains(self, rest, Y):
         """||weighted target explained by adding each candidate to `rest`||^2."""
-        Q = np.linalg.qr(self.sw[:, None] * self.K[:, rest])[0] if len(rest) else np.zeros((len(self.w), 0))
+        Q = np.linalg.qr(self.sw[:, None] * self.C[:, rest])[0] if len(rest) else np.zeros((len(self.w), 0))
         A = Q.T @ self.X
         left = 1 - (A * A).sum(0)
         R = Y - Q @ (Q.T @ Y)
@@ -103,8 +106,8 @@ class Relocator:
 
     def refit(self, S, target):
         """Log-factors (front, back) of the best fit to `target` at S."""
-        A = np.linalg.lstsq(self.sw[:, None] * self.K[:, S], self.sw[:, None] * target, rcond=None)[0]
-        r = (self.K[np.ix_(S, S)] @ A).T.ravel()
+        A = np.linalg.lstsq(self.sw[:, None] * self.C[:, S], self.sw[:, None] * target, rcond=None)[0]
+        r = (self.C[np.ix_(S, S)] @ A).T.ravel()
         return 0.5 * np.log(np.maximum(1 + r / self.scene.u0[self.vertices(S)], F_MIN ** 2))
 
     def du(self, S, theta):

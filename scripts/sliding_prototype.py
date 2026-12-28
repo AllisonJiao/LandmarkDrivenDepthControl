@@ -9,7 +9,7 @@ vertices in every render and error. GT heights are used for the scores only.
                    compare, bend every vertex a little", then greedy + swaps for
                    the k vertices that best reproduce the change found
          fps, ee   existing sets (sketch only)
-         gtopt     handles/ref_P3_k*: GT-optimized placement, a yardstick that
+         gtopt     handles/ref_<method>_k*: GT-optimized placement, a yardstick that
                    uses the real heights
   mode   fixed | slide | full (slide + jumps)
 
@@ -17,10 +17,14 @@ vertices in every render and error. GT heights are used for the scores only.
   python scripts/sliding_prototype.py run --shape lime --k 4 --starts refdriven --modes fixed full --out runs.jsonl
   python scripts/sliding_prototype.py plot   # results/sliding_prototype.png
   python scripts/sliding_prototype.py place --shape lime   # handles/refdriven_P3_k*.json (seed 0)
-  python scripts/sliding_prototype.py summary   # results/refdriven_test.{jsonl -> png}
+  python scripts/sliding_prototype.py summary   [--method P2]   # figure and tables of refdriven_test*.jsonl
 
 With mode fixed, every start is a select-once strategy: positions are chosen
 before the loop and only the factors are optimized.
+
+--method P1 | P2 | P3: how handles deform the shape, in the optimization and in
+reference-driven selection. The wanted change itself is found the same way for
+all three (free, smoothed pressure). Sliding and jumps exist for P3 only.
 """
 import argparse
 import json
@@ -37,7 +41,6 @@ from expected_error_placement import write_set
 from greedy_placement import mirror_map
 from sliding import Slider
 
-FILES = {"gtopt": "ref_P3"}         # file names of the starts, where they differ
 FREEZE = R.STEPS - R.AVERAGE_LAST  # positions are final when factor averaging starts
 
 
@@ -132,21 +135,23 @@ def slider(p):
 
 
 def cmd_run(args):
-    p = R.Problem(args.shape)
+    if args.method != "P3" and args.modes != ["fixed"]:
+        raise SystemExit("sliding and jumps are built for P3 only: use --modes fixed")
+    p = R.Problem(args.shape, method=args.method)
     sl, done = slider(p), set()
     if args.resume and Path(args.out).exists():
-        done = {(r["shape"], r["k"], r["start"], r["mode"], r["seed"]) for r in map(json.loads, open(args.out, encoding="utf-8"))}
+        done = {(r.get("method", "P3"), r["shape"], r["k"], r["start"], r["mode"], r["seed"]) for r in map(json.loads, open(args.out, encoding="utf-8"))}
     for seed in args.seeds:
         want = wanted_change(p, args.map_steps, seed) if "refdriven" in args.starts else None
         for k in args.k:
             for start in args.starts:
-                S0 = sl.select(want, k) if start == "refdriven" else p.start(f"{FILES.get(start, start)}_k{k}")
+                S0 = sl.select(want, k) if start == "refdriven" else p.start(f"{'ref_' + args.method if start == 'gtopt' else start}_k{k}")
                 for mode in args.modes:
-                    if (args.shape, k, start, mode, seed) in done:
+                    if (args.method, args.shape, k, start, mode, seed) in done:
                         continue
                     t0 = time.time()
                     S, th, info = optimize(p, sl, S0, mode, seed, args)
-                    rec = dict(shape=args.shape, k=k, start=start, mode=mode, seed=seed, speed=args.speed, keep=args.keep,
+                    rec = dict(method=args.method, shape=args.shape, k=k, start=start, mode=mode, seed=seed, speed=args.speed, keep=args.keep,
                                map_steps=args.map_steps, warmup=args.warmup, jump_from=args.jump_from, jump_every=args.jump_every,
                                step=args.step, min_gain=args.min_gain, error=p.error_du(p.rel.du(S, th)),
                                error_cpp=p.error_cpp(S, th), oracle_start=p.oracle(S0), oracle_end=p.oracle(S), **info,
@@ -155,18 +160,18 @@ def cmd_run(args):
                                factors=np.exp(th).tolist(), seconds=round(time.time() - t0, 1))
                     with open(args.out, "a", encoding="utf-8") as f:
                         f.write(json.dumps(rec) + "\n")
-                    print(f"{args.shape:12s} k{k} {start:9s} {mode:5s} seed {seed} speed {args.speed:g} {args.keep} map {args.map_steps}: "
+                    print(f"{args.method} {args.shape:12s} k{k} {start:9s} {mode:5s} seed {seed} speed {args.speed:g} {args.keep} map {args.map_steps}: "
                           f"{rec['error']:5.2f} px (C++ {rec['error_cpp']:5.2f}) | oracle {rec['oracle_start']:5.2f} -> "
                           f"{rec['oracle_end']:5.2f} | snaps {info['snaps']} jumps {len(info['jumps'])} {rec['seconds']:.0f}s", flush=True)
 
 
 def cmd_place(args):
-    p = R.Problem(args.shape)
+    p = R.Problem(args.shape, method=args.method)
     sl, want = slider(p), wanted_change(p, args.map_steps, args.seed)
     for k in args.k:
         S = sl.select(want, k)
-        write_set(p.rel.sheet, mirror_map(p.scene), S, TARGETS / args.shape / "handles" / f"refdriven_P3_k{k}.json")
-        print(f"{args.shape} k{k}: oracle {p.oracle(S):.2f} px")
+        write_set(p.rel.sheet, mirror_map(p.scene), S, TARGETS / args.shape / "handles" / f"refdriven_{args.method}_k{k}.json")
+        print(f"{args.method} {args.shape} k{k}: oracle {p.oracle(S):.2f} px")
 
 
 def cmd_test(args):
@@ -271,12 +276,13 @@ def cmd_plot(args):
 
 
 def cmd_summary(args):
-    """results/refdriven_test.jsonl: tables, and the figure of the fixed runs."""
+    """Tables and figure of the fixed runs of one method."""
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
-    path = R.ROOT / "results" / "refdriven_test.jsonl"
+    path = R.ROOT / "results" / f"refdriven_test{'' if args.method == 'P3' else '_P1P2'}.jsonl"
     runs = [json.loads(x) for x in path.read_text(encoding="utf-8").splitlines()]
+    runs = [r for r in runs if r.get("method", "P3") == args.method]
     shapes, ks = ["killer_whale", "avocado", "lime", "blub", "kiwi"], (4, 8, 16)
     rows = [("fps", "FPS", "#257de0", "-"), ("ee", "expected error", "#00b894", "-"),
             ("refdriven", "reference-driven", "#f47230", "-"), ("gtopt", "GT-optimized (yardstick)", "#8a8a86", "--")]
@@ -311,10 +317,10 @@ def cmd_summary(args):
         ax.grid(axis="y", color="0.92")
         ax.spines[["top", "right"]].set_visible(False)
     axes[0].set_ylim(bottom=0)
-    axes[0].set_ylabel("depth error after 400 steps (px)")
+    axes[0].set_ylabel(f"{args.method}: depth error after 400 steps (px)")
     fig.legend(*axes[0].get_legend_handles_labels(), loc="lower center", ncol=4, frameon=False)
     fig.tight_layout(rect=(0, 0.08, 1, 1))
-    fig.savefig(path.with_suffix(".png"), dpi=120)
+    fig.savefig(R.ROOT / "results" / f"refdriven_test{'' if args.method == 'P3' else '_' + args.method}.png", dpi=120)
 
 
 def main():
@@ -322,9 +328,10 @@ def main():
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("test").add_argument("--shape", required=True)
     sub.add_parser("plot")
-    sub.add_parser("summary")
+    sub.add_parser("summary").add_argument("--method", choices=["P1", "P2", "P3"], default="P3")
     r = sub.add_parser("run")
     r.add_argument("--shape", required=True)
+    r.add_argument("--method", choices=["P1", "P2", "P3"], default="P3")
     r.add_argument("--k", type=int, nargs="+", default=[4, 8], help="handles per sheet")
     r.add_argument("--starts", nargs="+", default=["refdriven"], choices=["refdriven", "fps", "ee", "gtopt"])
     r.add_argument("--modes", nargs="+", default=["fixed", "slide", "full"], choices=["fixed", "slide", "full"])
@@ -342,6 +349,7 @@ def main():
     r.add_argument("--resume", action="store_true", help="skip runs already in --out (same settings assumed)")
     q = sub.add_parser("place")
     q.add_argument("--shape", required=True)
+    q.add_argument("--method", choices=["P1", "P2", "P3"], default="P3")
     q.add_argument("--k", type=int, nargs="+", default=[4, 8, 16])
     q.add_argument("--seed", type=int, default=0)
     q.add_argument("--map-steps", type=int, default=40)

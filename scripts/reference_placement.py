@@ -1,10 +1,10 @@
-"""Reference placement for P3: handles chosen USING THE REAL SHAPE.
+"""GT-optimized placement for P1, P2 or P3: handles chosen USING THE REAL SHAPE.
 
 Not a method and never for SDS runs. It shows how much a better placement could
 still gain over FPS and expected error at the same handle count.
 
-P3 with handles S reaches u0 + span{K[:, v] : v in S} on each sheet (K as in
-expected_error_placement.py); the sheets share positions, not factors.
+A method with handles S reaches u0 + span{C[:, v] : v in S} on each sheet (C:
+FrontSheet.patterns in expected_error_placement.py); the sheets share positions, not factors.
 
   1 starts   greedy (add the pair that lowers the residual most), FPS, expected
              error and --random random sets; the residual is measured in u and in
@@ -15,7 +15,7 @@ expected_error_placement.py); the sheets share positions, not factors.
              best move, until none helps
 The result is the best set FOUND: the true optimum can only be lower.
 
-  python scripts/reference_placement.py place --shape lime   # handles/ref_P3_k<k>.json
+  python scripts/reference_placement.py place --shape lime [--method P2]   # handles/ref_<method>_k<k>.json
   python scripts/reference_placement.py test  --shape lime
   python sds/evaluate.py evaluate --shape lime --out results/lime_ref.csv \\
       --handles handles/ref_P3_k4 handles/ref_P3_k8 handles/ref_P3_k16
@@ -35,10 +35,10 @@ import evaluate as E  # noqa: E402
 
 
 class Reference:
-    def __init__(self, shape, u_target=None):
+    def __init__(self, shape, u_target=None, method="P3"):
         self.shape, self.sheet = shape, FrontSheet(shape)
-        s, K = self.sheet.scene, self.sheet.K
-        self.scene, self.K, self.cand = s, K, self.sheet.cand
+        s, C = self.sheet.scene, self.sheet.patterns(method)
+        self.scene, self.C, self.cand = s, C, self.sheet.cand
         self.perm = mirror_map(s)
         self.sides = (self.sheet.F, self.perm[self.sheet.F])
         if u_target is None:
@@ -59,7 +59,7 @@ class Reference:
                     h = np.abs(s.h0[I]) + np.abs(np.where(self.valid[I], self.h_gt[I], 0))
                     w = w / np.maximum(h, 0.1 * h.max()) ** 2
                 sw = np.sqrt(w)
-                both.append((sw[:, None] * K, sw * (self.u_gt[I] - s.u0[I])))
+                both.append((sw[:, None] * C, sw * (self.u_gt[I] - s.u0[I])))
             self.fits[name] = both
 
     def gains(self, fit, S):
@@ -105,7 +105,7 @@ class Reference:
         """evaluate.py's oracle depth error (px) for these positions."""
         key = tuple(sorted(S))
         if key not in self.memo:
-            k, Dk = len(key), np.linalg.solve(self.K[np.ix_(key, key)], self.K[list(key)]).T
+            k, Dk = len(key), np.linalg.solve(self.C[np.ix_(key, key)].T, self.C[:, list(key)].T).T
             D = np.zeros((self.scene.n, 2 * k))
             D[self.sides[0], :k], D[self.sides[1], k:] = Dk, Dk
             v = np.r_[self.sides[0][list(key)], self.sides[1][list(key)]]
@@ -141,7 +141,7 @@ def load(ref, name):
 
 
 def cmd_place(args):
-    ref = Reference(args.shape)
+    ref = Reference(args.shape, method=args.method)
     rng = np.random.default_rng(0)
     for k in args.k:
         t0 = time.time()
@@ -154,22 +154,22 @@ def cmd_place(args):
         sets = list({tuple(sorted(S)): S for S in sets}.values())
         sets.sort(key=ref.score)
         ends = sorted((ref.polish(S, args.short) for S in sets[:args.keep]), key=lambda x: x[1])
-        write_set(ref.sheet, ref.perm, ends[0][0], TARGETS / args.shape / "handles" / f"ref_P3_k{k}.json")
-        print(f"{args.shape:12s} k={k:2d}: FPS {ref.score(fps):6.3f}  EE {ref.score(ee):6.3f}  before polish {ref.score(sets[0]):6.3f}  "
+        write_set(ref.sheet, ref.perm, ends[0][0], TARGETS / args.shape / "handles" / f"ref_{args.method}_k{k}.json")
+        print(f"{args.shape:12s} {args.method} k={k:2d}: FPS {ref.score(fps):6.3f}  EE {ref.score(ee):6.3f}  before polish {ref.score(sets[0]):6.3f}  "
               f"reference {ends[0][1]:6.3f}  (all polished: {' '.join(f'{e:.2f}' for _, e in ends)})  {time.time() - t0:.0f}s", flush=True)
 
 
 def cmd_test(args):
     """A made-up target that 4 known pairs reach exactly must be recovered, and
     the residual gains must equal the residual computed directly."""
-    real = Reference(args.shape)
+    real = Reference(args.shape, method=args.method)
     true = load(real, "fps_k4")
     f = np.random.default_rng(1).uniform(0.7, 1.4, 8)
     u = real.scene.u0.copy()
     for n, I in enumerate(real.sides):
-        Dk = np.linalg.solve(real.K[np.ix_(true, true)], real.K[true]).T
+        Dk = np.linalg.solve(real.C[np.ix_(true, true)].T, real.C[:, true].T).T
         u[I] += Dk @ ((f[4 * n:4 * n + 4] ** 2 - 1) * real.scene.u0[I[true]])
-    ref = Reference(args.shape, u)
+    ref = Reference(args.shape, u, args.method)
     rng, ok = np.random.default_rng(0), True
     for fit in ref.fits:
         base = sum(float(y @ y) for _, y in ref.fits[fit])
@@ -193,6 +193,7 @@ def main():
         p = sub.add_parser(name)
         p.add_argument("--shape", required=True)
         p.add_argument("--k", type=int, nargs="+", default=[4, 8, 16], help="handles per sheet")
+        p.add_argument("--method", choices=["P1", "P2", "P3"], default="P3")
         p.add_argument("--random", type=int, default=10)
         p.add_argument("--keep", type=int, default=5)
         p.add_argument("--short", type=int, default=15)

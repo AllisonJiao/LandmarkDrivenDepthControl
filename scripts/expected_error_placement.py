@@ -48,7 +48,7 @@ import csv
 import numpy as np
 from scipy.spatial import cKDTree
 
-from common import ROOT, TARGETS, load_base, read_json
+from common import ROOT, TARGETS, load_base, read_json, solver_settings
 from handles import Handle, HandleSet, mesh_fingerprint, save_handles
 
 FLOOR = 0.1  # fraction of max |h0|
@@ -117,8 +117,29 @@ class FrontSheet:
         self.K = (K + K.T) / 2
         h0 = np.abs(s.h0[F])
         self.w = s.M[F] / (4 * np.maximum(h0, floor * h0.max()) ** 2)
-        margin = 2.0 * float(read_json(path)["mean_edge"])  # place_handles.py's default
+        self.mean_edge = float(read_json(path)["mean_edge"])
+        margin = 2.0 * self.mean_edge  # place_handles.py's default
         self.cand = np.nonzero(cKDTree(P[s.is_fixed]).query(P[F])[0] >= margin)[0]
+
+    def patterns(self, method):
+        """C (front x front): column v is the du of a lone handle at v, up to
+        scale, so handles S reach u0 + span C[:, S], and the response is
+        D = C[:, S] C[S, S]^-1. As in src/landmarksolver.cpp:
+          P1  L^-1 M e_v           unit pressure at v
+          P2  L^-1 M falloff(v)    a pressure bump of the configured radius
+          P3  K[:, v]              the smoothest pressure (symmetric)"""
+        if method == "P3":
+            return self.K
+        s, F = self.scene, self.F
+        W = np.eye(len(F))
+        if method == "P2":
+            cfg, P = solver_settings(), s.V_input[F][:, :2]
+            R = cfg["radius_px"] or cfg["radius"] * float(self.mean_edge)
+            t2 = ((P[:, None] - P[None]) ** 2).sum(-1) / R ** 2
+            W = np.where(t2 < 1, (1 - np.minimum(t2, 1)) ** 3, 0.0)
+        elif method != "P1":
+            raise ValueError(f"no patterns for {method}")
+        return np.linalg.solve(s.L[F][:, F].toarray(), s.M[F][:, None] * W)
 
     def local(self, vertices):
         """Front handles of a set, as local indices."""
@@ -181,7 +202,7 @@ def cmd_test(args):
           f"greedy {g} {eg:.3f}, swaps {sorted(s)} {es:.3f}")
 
     from cpp_bridge import basis
-    from common import bridge_kwargs, solver_settings
+    from common import bridge_kwargs
     from handles import load_handles, resolve_vertices
     sheet = FrontSheet(args.shape, args.floor)
     scene, K, w, cand = sheet.scene, sheet.K, sheet.w, sheet.cand

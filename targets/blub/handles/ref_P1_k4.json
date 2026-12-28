@@ -1,0 +1,42 @@
+{
+ "version": 1,
+ "depth_unit": "factor",
+ "handles": [
+  {
+   "vertex": 2977,
+   "depth": 1.0
+  },
+  {
+   "vertex": 2884,
+   "depth": 1.0
+  },
+  {
+   "vertex": 2913,
+   "depth": 1.0
+  },
+  {
+   "vertex": 2889,
+   "depth": 1.0
+  },
+  {
+   "vertex": 1870,
+   "depth": 1.0
+  },
+  {
+   "vertex": 1777,
+   "depth": 1.0
+  },
+  {
+   "vertex": 1806,
+   "depth": 1.0
+  },
+  {
+   "vertex": 1782,
+   "depth": 1.0
+  }
+ ],
+ "mesh": {
+  "n": 3154,
+  "faces_sha1": "5a6f7097daaa8870642fb61352019e962537b498"
+ }
+}
