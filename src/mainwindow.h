@@ -79,6 +79,7 @@ class MainWindow : public MyWindow {
   void setHandleMethod(int method);
   // falloff radius R of G2 and P2, in mean edge lengths
   void setFalloffRadius(double edges);
+  void setPressureReduction(double percent);
   // score distillation round trip: the scene goes out to the sds/ tool and
   // its optimized heights come back as the new default shape
   bool exportSdsScene(const std::string &path, const std::string &meshName);
@@ -276,6 +277,7 @@ class MainWindow : public MyWindow {
   LandmarkData landmarkData;
   LandmarkSolver landmarkSolver;
   double landmarkWeight = std::numeric_limits<double>::infinity();
+  double pressureReduction = 40;
   HeatmapOptions heatmapOpts;
   double heatmapVmaxShown = -1;  // last range sent to the readout
 

@@ -58,7 +58,9 @@ class LandmarkSolver {
   bool setConstraints(const std::vector<Landmark> &lms, double weight);
   // Solves for the current landmark factors and writes the new rest heights
   // into VRestOut (x,y are copied from the default mesh).
-  bool solve(const std::vector<Landmark> &lms, Eigen::MatrixXd &VRestOut);
+  bool solve(const std::vector<Landmark> &lms, Eigen::MatrixXd &VRestOut,
+             double pressurePercent = 0);
+  double appliedReduction() const { return reducedPercent; }
   // The response of the current constraints to the targets, for sds/: every
   // method is linear in r, so column k (n x k) is the du of r = e_k, and any
   // factors give du = D r with r_k = (f_k^2 - 1) u0(v_k). Needs a successful
@@ -106,6 +108,13 @@ class LandmarkSolver {
   bool lastSolveOk() const { return solveOk; }
 
  private:
+  // P3 post-fit in target space. Cache only while the mesh and constraints
+  // stay fixed. The slider and drag operations always start with raw targets.
+  bool reducePressure(const std::vector<Landmark> &lms, Eigen::VectorXd &r,
+                      double percent);
+  Eigen::MatrixXd response, movementGram, pressureGram;
+  Eigen::VectorXd adjustedFactors;
+  double reducedPercent = 0;
   // P3: factors the KKT system of buildEnergy with the landmark rows B
   bool setConstraintsP3();
   bool solveP3(const Eigen::VectorXd &r, Eigen::VectorXd &duOut);

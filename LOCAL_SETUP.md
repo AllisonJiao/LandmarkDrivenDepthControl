@@ -29,6 +29,27 @@ python -m http.server 8080 --directory build/web
 
 Then open http://localhost:8080.
 
+## Live P3 pressure reduction
+
+In Landmarks mode, choose **P3 optimal**. Rotate to an oblique view,
+turn off rotate mode, then drag a handle to change its depth. The pressure
+reduction slider ranges from 0% (the original edit) to 60%, starting at 40%.
+It always adjusts the original targets. The handle multiplier shows the
+requested edit, and the surface shows the adjusted result. Hard anchors
+keep their targets. If the requested reduction is unreachable, the control
+also shows the amount applied.
+
+To adjust a saved hard P3 fit, inflate the same drawing and select both
+`result.json` and `factors.json` from one run in **Import SDS result or pair**.
+The app checks the vertex coordinates and reconstructed heights before
+replacing the handles. Selecting only `result.json` keeps the existing
+height-only import behavior and makes the result the new base mesh.
+
+The CLI defaults to zero reduction for reproducible basis and evaluation
+runs. Pass `--methods P3 --pressure-reduction 40` to apply the app default.
+After building, run `python sds/test_pressure_slider.py` with the saved
+fixed-pressure sweep to check the compiled solver.
+
 ## What was added or changed compared to upstream
 
 - `src/CMakeLists.txt`

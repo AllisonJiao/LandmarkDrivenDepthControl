@@ -50,6 +50,9 @@ const char *handleMethodName(HandleMethod method) {
 void LandmarkSolver::prepare(const MatrixXd &VDefault, const MatrixXi &F,
                              const vector<vector<int>> &bnds) {
   this->VDefault = VDefault;
+  response.resize(0, 0);
+  adjustedFactors.resize(0);
+  reducedPercent = 0;
   this->F = F;
   ready = factored = solveOk = false;
   numConstraints = 0;
@@ -134,6 +137,7 @@ void LandmarkSolver::setFalloffRadius(double edges) { radiusEdges = edges; }
 
 bool LandmarkSolver::setConstraints(const vector<Landmark> &lms,
                                     double weight) {
+  response.resize(0, 0);
   factored = false;
   this->weight = weight;
   numConstraints = lms.size();
@@ -227,7 +231,73 @@ bool LandmarkSolver::setConstraintsBaseline(const vector<Landmark> &lms) {
   return false;
 }
 
-bool LandmarkSolver::solve(const vector<Landmark> &lms, MatrixXd &VRestOut) {
+bool LandmarkSolver::reducePressure(const vector<Landmark> &lms, VectorXd &r,
+                                    double percent) {
+  vector<int> free;
+  for (int i = 0; i < r.size(); ++i)
+    if (!lms[i].anchor) free.push_back(i);
+  const int k = free.size();
+  if (!k || r.isZero(0)) return true;
+  if (!response.size()) {
+    MatrixXd D;
+    if (!responseMatrix(lms, D)) return false;
+    response.swap(D);
+    movementGram = response.transpose() * (M * response);
+    // Q already masks outline rows. Area normalization cancels when
+    // targeting a fraction of the unmodified pressure energy.
+    pressureGram = response.transpose() * (Q * response);
+  }
+  const VectorXd gradient = pressureGram * r;
+  const double initial = r.dot(gradient);
+  if (!(initial > 0)) return true;
+  MatrixXd G(k,k), H(k,k);
+  VectorXd b(k);
+  for (int i = 0; i < k; ++i) {
+    b(i) = gradient(free[i]);
+    for (int j = 0; j < k; ++j) {
+      G(i,j) = movementGram(free[i],free[j]);
+      H(i,j) = pressureGram(free[i],free[j]);
+    }
+  }
+  // Optimize corrections only on free handles. Reparameterize alpha as
+  // scale*t/(1-t), so [0,1] includes the anchor-limited minimum energy.
+  const double scale = G.trace() / H.trace();
+  if (!isfinite(scale) || scale <= 0) return false;
+  double lo = 0, hi = 1;
+  const double target = initial * (1 - percent / 100.);
+  VectorXd best = r;
+  for (int iter = 0; iter < 40; ++iter) {
+    const double t = (lo + hi) * .5;
+    LDLT<MatrixXd> solver((1-t)*G + (t*scale)*H);
+    if (solver.info() != Success || !solver.isPositive()) return false;
+    const VectorXd change = solver.solve((-t*scale)*b);
+    if (!change.allFinite()) return false;
+    VectorXd x = r;
+    bool feasible = true;
+    for (int i = 0; i < k; ++i) {
+      const int j = free[i];
+      x(j) += change(i);
+      const double base = u0(lms[j].vertexId);
+      if (!base || 1 + x(j)/base < 0) feasible = false;
+    }
+    const double energy = x.dot(pressureGram * x);
+    if (!feasible || energy < target) {
+      hi = t;
+    } else {
+      lo = t;
+      best = x;
+      if (energy - target < 1e-9 * initial) break;
+    }
+  }
+  reducedPercent = 100 * (1 - best.dot(pressureGram * best) / initial);
+  r = best;
+  return true;
+}
+
+bool LandmarkSolver::solve(const vector<Landmark> &lms, MatrixXd &VRestOut,
+                           double pressurePercent) {
+  reducedPercent = 0;
+  adjustedFactors.resize(0);
   VRestOut = VDefault;
   const int n = VDefault.rows();
   du = dp = duOut = dpOut = dhOut = VectorXd::Zero(n);
@@ -249,6 +319,13 @@ bool LandmarkSolver::solve(const vector<Landmark> &lms, MatrixXd &VRestOut) {
     r(k) = (lms[k].factor * lms[k].factor - 1) * uAtLandmarks(k);
 
   VectorXd duNew = VectorXd::Zero(n);
+  if (method == HandleMethod::P3 && pressurePercent > 0) {
+    if (!reducePressure(lms, r, pressurePercent)) return false;
+    adjustedFactors.resize(r.size());
+    for (int i = 0; i < r.size(); ++i)
+      adjustedFactors(i) = uAtLandmarks(i) == 0 ? lms[i].factor :
+          sqrt(max(0., 1 + r(i)/uAtLandmarks(i)));
+  }
   const bool ok = method == HandleMethod::P3 ? solveP3(r, duNew)
                                              : solveBaseline(lms, r, duNew);
   if (!ok) return false;
@@ -408,6 +485,11 @@ bool LandmarkSolver::exportScene(const string &path,
                          {"side", lm.side},
                          {"anchor", lm.anchor},
                          {"baseHeight", lm.baseHeight}});
+  if (adjustedFactors.size() == lms.size())
+    for (int i = 0; i < adjustedFactors.size(); ++i) {
+      landmarks[i]["original_factor"] = lms[i].factor;
+      landmarks[i]["factor"] = adjustedFactors(i);
+    }
 
   // With no landmarks the result is the default inflation whether or not
   // solve() ran since prepare(): the app solves only when landmarks change, so
@@ -436,6 +518,7 @@ bool LandmarkSolver::exportScene(const string &path,
                 {"landmarks", landmarks},
                 // the last solve: method, its settings, and whether it succeeded
                 {"method", handleMethodName(method)},
+                {"pressure_reduction_pct", reducedPercent},
                 {"radius", radiusEdges},  // in mean edge lengths
                 {"radius_px", falloffRadiusPixels()},
                 {"weight", isinf(weight) ? json(nullptr) : json(weight)},  // null = hard

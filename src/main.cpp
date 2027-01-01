@@ -173,6 +173,10 @@ EMSCRIPTEN_KEEPALIVE void setFalloffRadius(double edges) {
   mainWindow.setFalloffRadius(edges);
 }
 
+EMSCRIPTEN_KEEPALIVE void setPressureReduction(double percent) {
+  mainWindow.setPressureReduction(percent);
+}
+
 EMSCRIPTEN_KEEPALIVE void setManipulationMode(int modeInt) {
   ManipulationMode mode = DRAW_OUTLINE;
   if (modeInt == 1)

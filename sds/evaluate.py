@@ -80,6 +80,7 @@ from common import TARGETS as _TARGETS, bridge_kwargs, load_base, solver_setting
 from handles import HandleSet, Handle, load_handles, resolve_vertices  # noqa: E402
 import cpp_bridge  # noqa: E402
 from results import METHODS  # noqa: E402
+from local_metrics import LocalMetrics  # noqa: E402
 
 TARGETS = str(_TARGETS)  # targets/ at the repository root
 RUNS = os.path.join(HERE, "runs")  # Part A's runs_dir (sds/configs/experiments.json)
@@ -432,7 +433,8 @@ def cmd_oracle(args):
 CSV_FIELDS = ["shape", "handles", "k", "method", "condition", "seed", "c_px", "valid_frac",
               "depth_px", "depth_front_px", "depth_back_px", "depth_pct", "gap_closed",
               "chamfer_px", "chamfer_pct", "volume_ratio", "side_iou",
-              "f_min", "f_max", "at_bound", "factors", "source"]
+              "f_min", "f_max", "at_bound", "factors", "source",
+              "relief_rmse_px", "normal_mae_deg", "relief_n", "normal_n"]
 
 
 def evaluate_rows(shape, handle_sets, methods, gn=5, dc=0.0, runs=(), keep_multi_hit=False, log=print,
@@ -452,6 +454,7 @@ def evaluate_rows(shape, handle_sets, methods, gn=5, dc=0.0, runs=(), keep_multi
         h_gt, valid = gt_heights(scene, t, c, two_hit_only=not keep_multi_hit)
         u_gt = to_u(np.where(valid, h_gt, 0.0))
         vf = float(valid.sum() / (~scene.is_fixed).sum())
+        local = LocalMetrics(scene, h_gt, valid, v)
 
         def row(method, cond, h, f, seed="", at_bound=0, source=""):
             e = depth_error(scene, h, h_gt, valid, t.max_thickness)
@@ -461,6 +464,7 @@ def evaluate_rows(shape, handle_sets, methods, gn=5, dc=0.0, runs=(), keep_multi
                      f_min=float(np.min(f)), f_max=float(np.max(f)), at_bound=int(at_bound),
                      factors=json.dumps([round(float(x), 5) for x in f]), source=source)
             r.update(shape_metrics(scene, h, g))
+            r.update(local.summarize(local.details(h)))
             return r
 
         default = row("-", "default", scene.h0, np.ones(len(v)))

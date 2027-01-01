@@ -45,6 +45,7 @@ struct Args {
   bool radiusGiven = false;
   double weight = numeric_limits<double>::infinity();  // hard
   bool basis = false;  // also write each method's response matrix D
+  double pressurePercent = 0;
 };
 
 vector<string> splitList(const string &s) {
@@ -78,6 +79,10 @@ bool parseArgs(int argc, char *argv[], Args &args) {
     } else if (key == "--radius-px")
       args.radiusPx = stod(value);
     else if (key == "--weight") args.weight = stod(value);
+    else if (key == "--pressure-reduction") {
+      args.pressurePercent = stod(value);
+      if (!(args.pressurePercent >= 0 && args.pressurePercent <= 60)) return false;
+    }
     else {
       cerr << "unknown option " << key << endl;
       return false;
@@ -243,7 +248,7 @@ int main(int argc, char *argv[]) {
     // fields. No landmarks is a valid run (setConstraints refuses it, solve
     // returns the default inflation).
     const bool constrained = solver.setConstraints(lms, args.weight);
-    const bool solved = solver.solve(lms, VRest);
+    const bool solved = solver.solve(lms, VRest, args.pressurePercent);
     const bool ok = (constrained || lms.empty()) && solved && solver.lastSolveOk();
     const string out = args.outDir + "/" + args.prefix + "_" + name + ".json";
     if (!solver.exportScene(out, lms, meshName, c)) {

@@ -289,6 +289,8 @@ def parse_args():
     ap.add_argument("--reg", type=float, default=None,
                     help="regularizer weight: pressure 0.5 dp'M dp (default 1e-3), handles "
                          "0.5 mean (log f - log f_start)^2 (default 100)")
+    ap.add_argument("--pressure-reg", type=float, default=0.,
+                    help="handles only: weight of interior dp' M dp / sum(M), in addition to --reg")
     ap.add_argument("--cfg", type=float, default=100.0)
     ap.add_argument("--model", default="stable-diffusion-v1-5/stable-diffusion-v1-5")
     ap.add_argument("--res", type=int, default=512)
@@ -322,6 +324,8 @@ def parse_args():
     args = ap.parse_args()
 
     handles = args.param == "handles"
+    if not math.isfinite(args.pressure_reg) or args.pressure_reg < 0 or (args.pressure_reg and not handles):
+        ap.error("--pressure-reg requires a finite nonnegative weight and handle parameters")
     if args.param == "pressure" and (args.basis or args.handles or args.method):
         raise SystemExit("--basis, --handles and --method need --param handles")
     if handles and args.method is None and not args.basis:
@@ -350,6 +354,8 @@ def parse_args():
     # the settings file's options as this run used them: an option overridden
     # on the command line changes the hash, so run_experiments.py sees the run
     # as made with other settings
+    if args.pressure_reg:
+        settings["pressure_reg"] = args.pressure_reg
     args.config_sha256 = (settings_hash({k: getattr(args, k) for k in settings})
                           if config_path else None)
     return args
@@ -378,6 +384,8 @@ def main():
     else:
         model = PressureModel(scene, rep=args.rep, k=args.k, device=device)
         what = f"pressure: rep={args.rep}"
+    if args.pressure_reg:
+        model.prepare_pressure(scene)
     model.project_landmarks()
     xy = torch.tensor(scene.V[:, :2], dtype=torch.float32, device=device)
     Fc = torch.tensor(scene.F, dtype=torch.long, device=device)
@@ -408,7 +416,8 @@ def main():
                   fixed_sds_loss(guidance, embeddings, xy, Fc, model.heights().detach(), args))
     log = open(os.path.join(args.out, "log.csv"), "w", newline="")
     writer = csv.writer(log)
-    writer.writerow(["iter", "t_max", "sds", "reg", "landmark_err", "f_min", "f_max", "ms"])
+    writer.writerow(["iter", "t_max", "sds", "reg", "landmark_err", "f_min", "f_max", "ms"]
+                    + (["pressure_energy"] if args.pressure_reg else []))
     has_factors = hasattr(model, "factors")
     losses, history, shared_history = [], [], []
 
@@ -430,7 +439,11 @@ def main():
             (sds / args.views_per_step).backward()
             sds_mean += sds.item() / args.views_per_step
         reg = model.regularizer()
-        (args.reg * reg).backward()
+        penalty = args.reg * reg
+        if args.pressure_reg:
+            pressure_energy = model.pressure_energy()
+            penalty = penalty + args.pressure_reg * pressure_energy
+        penalty.backward()
         opt.step()
         schedule.step()
         model.project_landmarks()
@@ -446,7 +459,8 @@ def main():
             f = model.factors().detach()
             f_min, f_max = f"{f.min().item():.4f}", f"{f.max().item():.4f}"
         writer.writerow([it, f"{t_max:.3f}", f"{sds_mean:.4f}", f"{reg.item():.6f}",
-                         f"{model.landmark_error():.2e}", f_min, f_max, f"{ms:.1f}"])
+                         f"{model.landmark_error():.2e}", f_min, f_max, f"{ms:.1f}"]
+                        + ([pressure_energy.item()] if args.pressure_reg else []))
         if it % 100 == 0 or it == args.iters:
             log.flush()
             save_views(os.path.join(args.out, f"views_{it:04d}.png"), xy,
@@ -504,6 +518,7 @@ def main():
         "factors": factors, "loss": losses, "sds_eval": sds_eval,
         # more of the setup and the result
         "prompt_template": args.prompt_template, "prompts": prompts, "reg": args.reg,
+        "pressure_reg": args.pressure_reg,
         "lr_decay": args.lr_decay,
         "light_jitter": args.light_jitter, "basis_file": args.basis,
         "basis_sha256": file_hash(args.basis) if args.basis else None,

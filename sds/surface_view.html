@@ -1,0 +1,98 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Surface comparisons · P3</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f2f5f7;color:#182f44;font:15px/1.4 "Segoe UI",sans-serif}
+main{max-width:1400px;margin:auto;padding:20px}h1{font-size:26px;margin:0}p{margin:6px 0 12px}
+nav,header,.bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap}header{justify-content:space-between}
+button,select{border:1px solid #cad4df;background:white;border-radius:7px;padding:7px 11px;font:inherit;color:inherit;cursor:pointer}
+button[aria-pressed=true]{color:white;background:#164759}nav{margin:14px 0}
+.bar{gap:14px;margin-bottom:14px}label{display:flex;gap:6px;align-items:center}input{accent-color:#007c76}
+#grid{display:grid;grid-template-columns:130px repeat(4,minmax(155px,1fr));gap:3px;min-width:770px}
+.scroll{overflow-x:auto}canvas{display:block;width:100%;cursor:grab;touch-action:none;background:white}
+article,aside{background:#fff;padding:12px;display:flex;flex-direction:column;justify-content:center}
+article{text-align:center;font-size:14px}aside{gap:4px;font-size:13px;color:#456077}aside b{font-size:24px;color:#11354a}
+i{display:block;height:9px;margin:7px 0 2px;border-radius:5px}
+.ticks{display:flex;justify-content:space-between;color:#465d73;font-size:12px}
+small,footer{color:#435e72;font-size:14px}footer{margin-top:14px}#tip{position:fixed;background:#132c40;color:white;pointer-events:none;border-radius:5px;padding:5px 9px}
+</style><main><header><h1>Surface comparison · P3</h1><select id="mode" aria-label="Reconstruction">
+<option value="sds0">SDS · seed 0</option><option value="sds1">SDS · seed 1</option><option value="oracle">Depth oracle</option><option value="default">Default inflation</option></select></header>
+<nav id="tabs"></nav>
+<div class="bar"><button id="reset">Oblique</button><button id="front">Front</button><button id="back">Back</button><button id="side">Side</button>
+<label>Zoom <input type="range" id="zoom" min=".65" max="2" step=".05" value="1"></label>
+<label><input type="checkbox" id="marks" checked>Show handles</label><small>Drag any surface to rotate all views. Hover for values.</small></div>
+<div class="scroll"><div id="grid"><aside>Handles<br>per sheet</aside></div></div>
+<footer><p><b>Reading the maps.</b> Relief is predicted minus target outward height relative to each local plane. Blue means less relief and red means more. Normal error is the mean angular difference within a local patch. Gray shows unsupported reference regions.</p>
+<p>Pressure and height show changes from default inflation. Red indicates increased outward pressure or height. The same limits apply across all shapes, counts and runs. Colors saturate at the limits and lighting indicates surface orientation.</p>
+<p>Each row reports depth, relief and normal errors for that reconstruction. Depth covers the valid interior. Relief and normals use fixed sites across both sheets. The maps extend the same local measurements to every supported vertex. Rings mark visible handle locations, including planned locations on the default shape.</p></footer></main><div id="tip" hidden></div>
+<script>
+/*RENDER*/
+const data=/*DATA*/;
+const el=id=>document.getElementById(id);
+const layout=data.lime.layout;
+const labels=layout?.labels??[4,8,16];
+let level=4;
+if(layout?.selectLevel){
+ const picker=document.createElement('select');
+ picker.setAttribute('aria-label','Pressure energy reduction for middle row');
+ for(let j=1;j<=5;j++)picker.append(new Option('Middle row · '+(10*j)+'%',j));
+ picker.value=level;
+ picker.onchange=()=>{level=+picker.value;paint()};
+ document.querySelector('header').append(picker);
+}
+if(layout){
+ el('mode').replaceChildren(...Object.entries(layout.options).map(([key,title])=>new Option(title,key)));
+ el('grid').firstElementChild.innerText='Method';
+ document.querySelector('h1').innerText=layout.title;
+}
+let shape='lime',yaw=.42,pitch=-.21,drag=null,frame;
+const panels=[],captions=[];
+for(const [i,key] of Object.keys(data).entries()){
+ const b=document.createElement('button');b.innerText=key[0].toUpperCase()+key.slice(1).replace('_',' ');b.dataset.key=key;
+ b.onclick=()=>{shape=key;paint()};el('tabs').append(b)
+}
+const titles=['Signed relief error','Normal error','Pressure change','Height change'],units=[' px','°','',' px'];
+titles.forEach((t,m)=>{
+ const a=document.createElement('article');
+ const colors=ramps[+(m===1)].map(c=>'rgb('+c.join(',')+')').join(',');
+ a.innerHTML='<b>'+t+'</b><i style="background:linear-gradient(90deg,'+colors+')"></i><div class="ticks"><span>'+(m===1?'0°':'−'+scales[m]+units[m])+'</span><span>'+(m===1?'16°':'0')+'</span><span>'+scales[m]+units[m]+'</span></div>';
+ el('grid').append(a)
+});
+for(let i=0;i<labels.length;i++){
+ const a=document.createElement('aside');captions.push(a);el('grid').append(a);
+ for(let m=0;m<4;m++){
+  const c=document.createElement('canvas');panels.push(c);el('grid').append(c);
+  c.setAttribute('aria-label',labels[i]+', '+titles[m]);
+  c.onpointerdown=e=>{c.setPointerCapture(e.pointerId);drag=[e.clientX,e.clientY,yaw,pitch];el('tip').hidden=true};
+  c.onpointermove=e=>{
+    if(drag){yaw=drag[2]-(e.clientX-drag[0])*.012;pitch=drag[3]+(e.clientY-drag[1])*.012;queue();return}
+    const r=c.getBoundingClientRect(),v=c.field[Math.floor((e.clientY-r.top)*c.height/r.height)*c.width+Math.floor((e.clientX-r.left)*c.width/r.width)];
+    const tip=el('tip');tip.hidden=!Number.isFinite(v);
+    if(!tip.hidden){tip.innerText=v.toFixed(2)+units[m];tip.style.left=Math.min(innerWidth-110,e.clientX+12)+'px';tip.style.top=e.clientY+12+'px'}
+  };
+  c.onpointerleave=()=>el('tip').hidden=true;
+  c.onlostpointercapture=()=>{drag=null;queue()};
+ }
+}
+function queue(){cancelAnimationFrame(frame);frame=requestAnimationFrame(paint)}
+function paint(){
+ for(const b of el('tabs').children)b.setAttribute('aria-pressed',b.dataset.key===shape);
+ const obj=data[shape],w=drag?236:540,h=Math.round(w*.86);
+ const runs=obj.runs[el('mode').value];
+ const visible=layout?.selectLevel?[runs[0],runs[level],runs[6]]:runs;
+ if(layout?.selectLevel)labels[1]=(level*10)+'%';
+ visible.forEach((run,i)=>{
+   const [d,r,n]=run.scores.map(x=>x.toFixed(2));
+   captions[i].innerHTML='<b>'+labels[i]+'</b><span>Depth '+d+' px</span><span>Relief '+r+' px</span><span>Normal '+n+'°</span>';
+   const out=render(obj,run,w,h,yaw,pitch,+el('zoom').value,el('marks').checked);
+   out.buffers.forEach((buf,m)=>{
+     const c=panels[4*i+m];c.width=w;c.height=h;c.field=out.values[m];
+     c.getContext('2d').putImageData(new ImageData(buf,w,h),0,0)
+   })
+ })
+}
+for(const [id,a,b] of [['front',0,0],['back',Math.PI,0],['side',Math.PI/2,0],['reset',.42,-.21]]){
+ el(id).onclick=()=>{yaw=a;pitch=b;el('zoom').value=1;paint()}
+}
+for(const id of ['zoom','marks','mode'])el(id).oninput=queue;
+paint();
+</script></html>

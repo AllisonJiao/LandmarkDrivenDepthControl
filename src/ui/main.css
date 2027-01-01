@@ -47,6 +47,38 @@ canvas.emscripten {
 #landmarkControls {
   display: none;
   align-self: center;
+  align-items: center;
+  flex-wrap: wrap;
+  row-gap: .25rem;
+}
+#pressureControl {
+  display: inline-flex;
+  align-items: center;
+  gap: .45rem;
+  padding: .2rem .5rem;
+  margin-left: .5rem;
+  border-radius: .3rem;
+  background: #eef3f5;
+  color: #253b48;
+  font-size: .85rem;
+  white-space: nowrap;
+}
+#pressureControl label {
+  margin: 0;
+}
+#pressureReduction {
+  accent-color: #10786e;
+  width: 7rem;
+  cursor: pointer;
+}
+#pressureValue {
+  min-width: 2.7em;
+  text-align: right;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+#pressureLimit:empty {
+  display: none;
 }
 #landmarkReadout {
   display: inline-block;

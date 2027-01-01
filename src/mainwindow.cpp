@@ -1472,6 +1472,8 @@ void MainWindow::handleMousePressEventLandmarkMode(const MyMouseEvent &event) {
     if (rightMouseButtonActive) {
       // right click toggles between a draggable handle and an anchor
       Landmark &lm = landmarkData.items[hit];
+      if (!lm.anchor && lm.baseHeight > 0 && landmarkSolver.appliedReduction() > 0)
+        lm.factor = lm.side * surfacePoint(VCurr, Faces, lm)(2) / lm.baseHeight;
       lm.anchor = !lm.anchor;
       selectLandmark(hit);
       onLandmarksChanged();
@@ -1545,7 +1547,11 @@ void MainWindow::onLandmarksChanged() {
 void MainWindow::applyLandmarkSolve() {
   if (!landmarkSolver.isReady()) return;
   MatrixXd VRest;
-  if (!landmarkSolver.solve(landmarkData.items, VRest)) return;
+  if (!landmarkSolver.solve(landmarkData.items, VRest, pressureReduction)) return;
+#ifdef __EMSCRIPTEN__
+  EM_ASM({ js_pressureApplied($0, $1); }, landmarkSolver.appliedReduction(),
+         !landmarkSolver.lastDu().isZero(0));
+#endif
   mesh.VRest = VRest;
   mesh.VCurr = VRest;
   defData.VCurr = mesh.VCurr;
@@ -1581,6 +1587,13 @@ void MainWindow::rebuildDeformationEngine() {
 void MainWindow::setLandmarkWeight(double weight) {
   landmarkWeight = weight;
   onLandmarksChanged();
+}
+
+void MainWindow::setPressureReduction(double percent) {
+  if (!(percent >= 0 && percent <= 60)) return;
+  pressureReduction = percent;
+  if (landmarkSolver.getMethod() == HandleMethod::P3 && !landmarkData.items.empty())
+    applyLandmarkSolve();
 }
 
 void MainWindow::setHandleMethod(int method) {
@@ -1635,6 +1648,51 @@ bool MainWindow::importSdsResult(const std::string &path) {
     if (!isfinite(h(i))) return false;
   }
 
+  // A paired P3 result + factors import keeps the original inflation and
+  // restores editable targets. Check the *whole* fit before replacing edits.
+  const auto factors = res.find("p3_handles");
+  if (factors != res.end()) {
+    if (!factors->is_array() || factors->empty() || factors->size() > n) return false;
+    LandmarkData incoming;
+    vector<bool> used(n, false);
+    for (const auto &entry : *factors) {
+      if (!entry.is_object()) return false;
+      const auto v = entry.find("vertex"), f = entry.find("factor"), a = entry.find("anchor");
+      if (v == entry.end() || !v->is_number_integer() || f == entry.end() ||
+          !f->is_number() || a == entry.end() || !a->is_boolean()) return false;
+      Landmark lm;
+      lm.vertexId = v->get<int>();
+      const int id = lm.vertexId;
+      if (id < 0 || id >= n || used[id] || landmarkSolver.fixedMask()[id]) return false;
+      used[id] = true;
+      lm.factor = f->get<double>();
+      if (!isfinite(lm.factor) || lm.factor < 0) return false;
+      lm.anchor = a->get<bool>();
+      lm.sketchPos = VDefault.row(id).head<2>().transpose();
+      lm.side = VDefault(id,2) < 0 ? -1 : 1;
+      lm.baseHeight = abs(VDefault(id,2));
+      for (int j = 0; j < mesh.F.rows() && lm.faceId < 0; ++j)
+        for (int c = 0; c < 3; ++c)
+          if (mesh.F(j,c) == id) {
+            lm.faceId = j;
+            lm.bary = Vector3d::Unit(c);
+          }
+      if (lm.faceId < 0) return false;
+      incoming.items.push_back(lm);
+    }
+    LandmarkSolver trial;
+    trial.prepare(VDefault, mesh.F, defEng.bnds);
+    MatrixXd raw;
+    const double hard = numeric_limits<double>::infinity();
+    if (!trial.setConstraints(incoming.items, hard) || !trial.solve(incoming.items, raw)
+        || !raw.allFinite() || (raw.col(2)-h).cwiseAbs().maxCoeff() > .1) return false;
+    landmarkData = incoming;
+    landmarkWeight = hard;
+    landmarkSolver.setMethod(HandleMethod::P3);
+    onLandmarksChanged();
+    selectLandmark(-1);
+    return true;
+  }
   MatrixXd V = VDefault;
   V.col(2) = h;
   landmarkSolver.prepare(V, mesh.F, defEng.bnds);

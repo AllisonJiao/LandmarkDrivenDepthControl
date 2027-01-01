@@ -186,9 +186,24 @@ class HandleModel(torch.nn.Module):
         f[self.free] = torch.exp(self.log_factors())
         return f
 
-    def du(self):
+    def targets(self):
         f = self.factors()
-        return self.D @ ((f * f - 1) * self.u0_handles)
+        return (f * f - 1) * self.u0_handles
+
+    def du(self):
+        return self.D @ self.targets()
+
+    def prepare_pressure(self, scene):
+        """Cache area-normalized P' M P for the interior pressure response."""
+        I = scene.interior
+        mass = scene.M[I]
+        P = (scene.L @ self.basis.D)[I] / mass[:, None]
+        Q = P.T @ (mass[:, None] * P) / mass.sum()
+        self.register_buffer("pressure_Q", self.D.new_tensor((Q + Q.T) / 2))
+
+    def pressure_energy(self):
+        r = self.targets()
+        return r @ (self.pressure_Q @ r)
 
     def heights(self):
         """h = sgn(u0) sqrt(v) with v = sgn(u0) u where that is >= tau, and the

@@ -568,8 +568,8 @@ The exported file may be directly imported into a recent version of <a href="htt
                 <label class="dropdown-item" data-tooltip="tooltip" title="Import a background image that will be placed behind 3D model">
                   <input type="file" id="buttonImportBackgroundImage" accept=".png,.jpg,.jpeg,.bmp" hidden>Import background image&hellip;
                 </label>
-                <label class="dropdown-item" data-tooltip="tooltip" title="Import the heights optimized by the score distillation tool as the new default shape">
-                  <input type="file" id="buttonImportSdsResult" accept=".json" hidden>Import SDS result&hellip;
+                <label class="dropdown-item" data-tooltip="tooltip" title="Choose result.json alone for a new base shape, or select it together with factors.json for editable P3 handles">
+                  <input type="file" id="buttonImportSdsResult" accept=".json" multiple hidden>Import SDS result or pair&hellip;
                 </label>
               </div>
             </div>
@@ -617,7 +617,13 @@ The exported file may be directly imported into a recent version of <a href="htt
               </select>
               <!-- TODO(human) [D3 radius]: range of R in mean edge lengths (keep the default equal to LandmarkSolver::radiusEdges) -->
               <input type="range" id="landmarkRadius" min="1" max="15" step="0.5" value="4" data-tooltip="tooltip" title="Falloff radius R in edge lengths (G2, P2)">
-              <input type="range" id="landmarkWeight" min="-4" max="5" step="0.5" value="5" data-tooltip="tooltip" title="Landmark fit: left = soft (smoother, approximate), right = hard (exact)">
+              <input type="range" id="landmarkWeight" min="-4" max="5" step="0.5" value="5" data-tooltip="tooltip" title="Landmark fit before pressure reduction: left = soft, right = hard">
+              <span id="pressureControl" title="Reduce P3 pressure energy from the original handle edit. Set to 0% to restore it.">
+                <label for="pressureReduction">Pressure reduction</label>
+                <input type="range" id="pressureReduction" min="0" max="60" step="1" value="40" autocomplete="off" aria-valuetext="40%">
+                <output for="pressureReduction" id="pressureValue">40%</output>
+                <small id="pressureLimit"></small>
+              </span>
               <select id="heatmapField" class="custom-select custom-select-sm ml-2" data-tooltip="tooltip" title="Heat map of the edit (M)">
                 <option value="0">No heat map</option>
                 <option value="1">Displacement</option>

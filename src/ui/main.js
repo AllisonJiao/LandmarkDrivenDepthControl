@@ -55,10 +55,30 @@ $('#buttonImportBackgroundImage').change(function() {
 $('#dropdownExportSdsScene').click(function() {
   Module._exportSdsScene();
 });
-$('#buttonImportSdsResult').change(function() {
-  importFile(this, "/tmp/mm_sds_result.json", function() {
-    if (!Module._importSdsResult()) alert('SDS result does not match the current sketch.');
-  });
+$('#buttonImportSdsResult').change(async function() {
+  const files = Array.from(this.files);
+  this.value = '';
+  if (!files.length) return;
+  try {
+    const data = await Promise.all(files.map(async f => JSON.parse(await f.text())));
+    const result = data.find(d => Array.isArray(d.xy) && Array.isArray(d.h));
+    if (!result || data.length > 2) throw Error();
+    if (data.length === 2) {
+      const fit = data.find(d => d !== result);
+      if (fit.method !== 'P3' || fit.weight != null || !Array.isArray(fit.landmarks)) throw Error();
+      result.p3_handles = fit.landmarks;
+    }
+    FS.writeFile('/tmp/mm_sds_result.json', JSON.stringify(result));
+    if (!Module._importSdsResult()) throw Error();
+    if (result.p3_handles) {
+      $('#landmarkMethod').val('4');
+      $('#landmarkWeight').val('5');
+      showMethodControls(4);
+      if (Module._getManipulationMode() !== 4) $('#buttonLandmarkMode').click();
+    }
+  } catch (err) {
+    alert('Inflate the matching sketch first. Select result.json alone, or select result.json and factors.json from the same hard P3 run.');
+  }
 });
 
 // function for C with JS interaction
@@ -124,18 +144,31 @@ function js_heatmapRange(field, vmax) {
 }
 // method dropdown and falloff radius go to the solver together; values match
 // HandleMethod in src/landmarksolver.h
+function showMethodControls(method) {
+  var usesRadius = method == 1 || method == 3;  // G2, P2
+  $('#landmarkRadius').css('display', usesRadius ? 'inline-block' : 'none');
+  $('#pressureControl').css('display', method === 4 ? 'inline-flex' : 'none');
+  $('#landmarkWeight').toggle(method === 4);
+}
 function sendHandleMethod() {
   var method = parseInt($('#landmarkMethod').val());
   var radius = parseFloat($('#landmarkRadius').val());
-  var usesRadius = method == 1 || method == 3;  // G2, P2
-  $('#landmarkRadius').css('display', usesRadius ? 'inline-block' : 'none');
-  // TODO(human) [D6 weight]: the soft/hard slider only affects P3 (method 4).
-  // Decide here whether to hide or disable #landmarkWeight for the baselines.
+  showMethodControls(method);
   Module._setHandleMethod(method);
   Module._setFalloffRadius(radius);  // in mean edge lengths
 }
 $('#landmarkMethod').on('change', sendHandleMethod);
 $('#landmarkRadius').on('input', sendHandleMethod);
+function js_pressureApplied(actual, edited) {
+  const requested = Number($('#pressureReduction').val());
+  $('#pressureLimit').text(edited && actual < requested - .05 ?
+    'Applied ' + actual.toFixed(1) + '%' : '');
+}
+$('#pressureReduction').on('input', function() {
+  this.setAttribute('aria-valuetext', this.value + '%');
+  $('#pressureValue').text(this.value + '%');
+  Module._setPressureReduction(Number(this.value));
+});
 function js_landmarkSelected(selected, factor, anchor) {
   var text = '';
   if (selected) text = anchor ? 'anchor' : '×' + factor.toFixed(2);
@@ -211,6 +244,7 @@ function resetToModuleState() {
 
 // event listener
 $(window).keydown(function(e) {
+  if (e.target.id === 'pressureReduction') return;
   if ($('div.modal').is(':visible')) {
     // skip for modal dialogs
     return;
